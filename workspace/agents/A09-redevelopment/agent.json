@@ -1,0 +1,49 @@
+{
+  "id": "A09",
+  "name": "创意再开发 Agent",
+  "department": "creative",
+  "version": "0.2.0",
+  "enabled": true,
+  "implementationStatus": "pilot",
+  "description": "核实原作版本和实际使用记录，保留有效玩法，给读者一个新的参与理由。",
+  "runtime": {
+    "harness": "codex",
+    "model": null,
+    "reasoningEffort": null,
+    "timeoutSeconds": 600,
+    "maxOutputTokens": null,
+    "maxCostCny": null
+  },
+  "capabilities": {
+    "webSearch": "live",
+    "browser": false,
+    "memory": true,
+    "productAccess": "read",
+    "demandAccess": "read",
+    "creativeAccess": "read"
+  },
+  "skills": {
+    "shared": [
+      "creative-review"
+    ],
+    "specialized": [
+      "meihao-reuse"
+    ]
+  },
+  "tools": [
+    "get_company_profile",
+    "read_workspace",
+    "search_creatives",
+    "get_creative",
+    "find_similar_creatives",
+    "submit_creative",
+    "get_feedback",
+    "get_used_creatives"
+  ],
+  "schedule": {
+    "enabled": false,
+    "timezone": "Asia/Shanghai"
+  },
+  "instructions": "",
+  "cooldownDays": 21
+}

@@ -1,0 +1,46 @@
+{
+  "id": "A05",
+  "name": "热点营销 Agent",
+  "department": "creative",
+  "version": "0.2.0",
+  "enabled": true,
+  "implementationStatus": "pilot",
+  "description": "追查热点原文和后续进展，判断这件事与今天选手机号的人有什么关系。",
+  "runtime": {
+    "harness": "codex",
+    "model": null,
+    "reasoningEffort": null,
+    "timeoutSeconds": 600,
+    "maxOutputTokens": null,
+    "maxCostCny": null
+  },
+  "capabilities": {
+    "webSearch": "live",
+    "browser": false,
+    "memory": true,
+    "productAccess": "read",
+    "demandAccess": "read",
+    "creativeAccess": "read"
+  },
+  "skills": {
+    "shared": [
+      "creative-review"
+    ],
+    "specialized": [
+      "meihao-trend"
+    ]
+  },
+  "tools": [
+    "get_company_profile",
+    "read_workspace",
+    "search_creatives",
+    "get_creative",
+    "find_similar_creatives",
+    "submit_creative"
+  ],
+  "schedule": {
+    "enabled": false,
+    "timezone": "Asia/Shanghai"
+  },
+  "instructions": ""
+}

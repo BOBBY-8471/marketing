@@ -1,0 +1,48 @@
+{
+  "id": "A06",
+  "name": "节日营销 Agent",
+  "department": "creative",
+  "version": "0.2.0",
+  "enabled": true,
+  "implementationStatus": "pilot",
+  "description": "提前一周关注节日、二十四节气和地方节庆，从礼赠、联系和纪念中找选题。",
+  "runtime": {
+    "harness": "codex",
+    "model": null,
+    "reasoningEffort": null,
+    "timeoutSeconds": 600,
+    "maxOutputTokens": null,
+    "maxCostCny": null
+  },
+  "capabilities": {
+    "webSearch": "live",
+    "browser": false,
+    "memory": true,
+    "productAccess": "read",
+    "demandAccess": "read",
+    "creativeAccess": "read"
+  },
+  "skills": {
+    "shared": [
+      "creative-review"
+    ],
+    "specialized": [
+      "meihao-festival"
+    ]
+  },
+  "tools": [
+    "get_company_profile",
+    "read_workspace",
+    "search_creatives",
+    "get_creative",
+    "find_similar_creatives",
+    "submit_creative",
+    "get_calendar_events"
+  ],
+  "schedule": {
+    "enabled": false,
+    "timezone": "Asia/Shanghai"
+  },
+  "instructions": "",
+  "lookaheadDays": 7
+}

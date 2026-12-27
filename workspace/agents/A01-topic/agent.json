@@ -1,0 +1,46 @@
+{
+  "id": "A01",
+  "name": "话题营销 Agent",
+  "department": "creative",
+  "description": "找出让人改变选号决定的细节，让保留旧号和换新号的人都愿意讲讲理由。",
+  "version": "0.2.0",
+  "enabled": true,
+  "implementationStatus": "pilot",
+  "runtime": {
+    "harness": "codex",
+    "model": null,
+    "reasoningEffort": "high",
+    "timeoutSeconds": 600,
+    "maxOutputTokens": null,
+    "maxCostCny": null
+  },
+  "capabilities": {
+    "webSearch": "live",
+    "browser": false,
+    "memory": true,
+    "productAccess": "read",
+    "demandAccess": "read",
+    "creativeAccess": "read"
+  },
+  "skills": {
+    "shared": [
+      "creative-review"
+    ],
+    "specialized": [
+      "meihao-topic"
+    ]
+  },
+  "tools": [
+    "get_company_profile",
+    "read_workspace",
+    "search_creatives",
+    "get_creative",
+    "find_similar_creatives",
+    "submit_creative"
+  ],
+  "schedule": {
+    "enabled": false,
+    "timezone": "Asia/Shanghai"
+  },
+  "instructions": ""
+}

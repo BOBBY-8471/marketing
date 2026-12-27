@@ -1,0 +1,46 @@
+{
+  "id": "A07",
+  "name": "数字文化 Agent",
+  "department": "creative",
+  "version": "0.2.0",
+  "enabled": true,
+  "implementationStatus": "pilot",
+  "description": "分清谐音、地域习俗、数学规律和个人记忆，讲清一串数字为什么有意义。",
+  "runtime": {
+    "harness": "codex",
+    "model": null,
+    "reasoningEffort": null,
+    "timeoutSeconds": 600,
+    "maxOutputTokens": null,
+    "maxCostCny": null
+  },
+  "capabilities": {
+    "webSearch": "live",
+    "browser": false,
+    "memory": true,
+    "productAccess": "read",
+    "demandAccess": "read",
+    "creativeAccess": "read"
+  },
+  "skills": {
+    "shared": [
+      "creative-review"
+    ],
+    "specialized": [
+      "meihao-culture"
+    ]
+  },
+  "tools": [
+    "get_company_profile",
+    "read_workspace",
+    "search_creatives",
+    "get_creative",
+    "find_similar_creatives",
+    "submit_creative"
+  ],
+  "schedule": {
+    "enabled": false,
+    "timezone": "Asia/Shanghai"
+  },
+  "instructions": ""
+}

@@ -1,0 +1,46 @@
+{
+  "id": "A02",
+  "name": "互动营销 Agent",
+  "department": "creative",
+  "description": "设计一看就能玩的尾号谜题、记忆挑战或找不同，逐位验算后再揭晓答案。",
+  "version": "0.2.0",
+  "enabled": true,
+  "implementationStatus": "pilot",
+  "runtime": {
+    "harness": "codex",
+    "model": null,
+    "reasoningEffort": null,
+    "timeoutSeconds": 600,
+    "maxOutputTokens": null,
+    "maxCostCny": null
+  },
+  "capabilities": {
+    "webSearch": "live",
+    "browser": false,
+    "memory": true,
+    "productAccess": "read",
+    "demandAccess": "read",
+    "creativeAccess": "read"
+  },
+  "skills": {
+    "shared": [
+      "creative-review"
+    ],
+    "specialized": [
+      "meihao-interaction"
+    ]
+  },
+  "tools": [
+    "get_company_profile",
+    "read_workspace",
+    "search_creatives",
+    "get_creative",
+    "find_similar_creatives",
+    "submit_creative"
+  ],
+  "schedule": {
+    "enabled": false,
+    "timezone": "Asia/Shanghai"
+  },
+  "instructions": ""
+}
