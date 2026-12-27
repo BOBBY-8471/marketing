@@ -2,25 +2,20 @@ import { join } from 'node:path'
 import { ZodError } from 'zod'
 import { creative, type Run } from '../../../shared/schema'
 import { Store, json, mask, safe, uid, now, read, save } from '../database/db'
+import {
+  duplicate,
+  indexCreative,
+  key,
+  searchHistory,
+  similarHistory,
+  type Sample,
+} from '../database/history'
 import type { Workspace } from '../workspace/prepare'
 import { tools } from './catalog'
 import { usedCreative } from './reuse'
 import { cleanError } from '../harness/codex'
 export type Emit = (type: string, message: string) => void
-const key = (s: string) =>
-  s
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\p{P}\p{S}]/gu, '')
-function pairs(s: string) {
-  const v = key(s)
-  return new Set([...v].slice(1).map((c, i) => v[i] + c))
-}
-export function similarity(a: string, b: string) {
-  const x = pairs(a),
-    y = pairs(b)
-  return (2 * [...x].filter((v) => y.has(v)).length) / Math.max(1, x.size + y.size)
-}
+export { similarity } from '../database/history'
 function issue(e: unknown) {
   return e instanceof ZodError
     ? e.issues
@@ -35,10 +30,10 @@ export function syncOutputs(db: Store, r: Run) {
 }
 export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
   const used = usedCreative(db, r.config, r.input)
-  const history = () => [
-    ...db.entries(),
-    ...(r.input.sample ? JSON.parse(read(join(db.root, 'fixtures/history.json'))) : []),
-  ]
+  const samples: Sample[] =
+    r.input.sample && w.allowed.includes('search_creatives')
+      ? JSON.parse(read(join(db.root, 'fixtures/history.json')))
+      : []
   function submit(raw: unknown) {
     const draft = uid('draft'),
       payload = json(JSON.parse(json(raw) ?? 'null', (_k, v) => (typeof v === 'string' ? mask(v) : v)))
@@ -49,7 +44,6 @@ export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
       const c = creative.parse(raw)
       safe(json(c))
       if (c.agentId !== r.agent_id) throw Error('agentId 应为 ' + r.agent_id)
-      if (!/手机(?:靓?号|号码)|手机号|靓号/.test(c.title)) throw Error('title 请明确写出手机号或靓号')
       if (!/[\u4e00-\u9fff]/.test(c.body)) throw Error('body 请使用简体中文')
       if (
         c.parentCreativeIds.length &&
@@ -77,11 +71,7 @@ export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
         (!/假如|假设|如果|预算|比如|示意/.test(text) || !c.brief.assumption.trim())
       )
         throw Error('brief.assumption 和正文应说明金额是假设预算')
-      const prev = history().find(
-        (p) =>
-          key(p.title) === key(c.title) || key(p.body) === key(c.body) || similarity(p.body, c.body) >= 0.86,
-      )
-      if (prev) throw Error('title/body 与「' + prev.title + '」重复，请更换切入点')
+      if (duplicate(db, c, samples)) throw Error('title/body 与已收录内容重复，请更换切入点')
       if (db.run(r.id).amount >= r.input.count) throw Error('已达本轮条数，结束即可')
       id = uid('creative')
       db.tx(() => {
@@ -96,6 +86,7 @@ export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
           key(c.body),
         )
         db.exec('INSERT INTO creative_versions VALUES(?,?,?,?)', id, 1, json(c), now())
+        indexCreative(db, id, c)
         db.exec("UPDATE creative_drafts SET error='' WHERE id=?", draft)
       })
     } catch (e) {
@@ -134,26 +125,18 @@ export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
           ? [used]
           : []
       case 'search_creatives':
-        return history()
-          .filter((c) => (c.title + c.body + c.mechanism).includes(a.keyword))
-          .slice(0, a.limit || 8)
-          .map(({ id, title, body, mechanism, sourceType }) => ({
-            id,
-            title,
-            body: body.slice(0, 400),
-            mechanism,
-            sourceType,
-          }))
+        return searchHistory(db, r.agent_id, a.keyword, a.limit, samples)
       case 'get_creative': {
-        const item = history().find((x) => x.id === a.id)
+        const item = db.entry(a.id) ?? samples.find((s) => s.id === a.id)
         if (!item) throw Error('未找到创意')
         return item
       }
       case 'find_similar_creatives':
-        return history()
-          .map((x) => ({ id: x.id, title: x.title, score: similarity(a.text, x.title + x.body) }))
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 5)
+        return a.texts
+          ? a.texts.flatMap((text: string, i: number) =>
+              similarHistory(db, text, samples).map((hit) => ({ candidate: i + 1, ...hit })),
+            )
+          : similarHistory(db, a.text, samples)
       default:
         throw Error('工具未接入')
     }
@@ -174,8 +157,17 @@ export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
       data = { error }
     }
     const ms = Date.now() - started
+    const bytes = Buffer.byteLength(json(data))
+    const historyRows = error
+      ? null
+      : ['search_creatives', 'find_similar_creatives', 'get_used_creatives'].includes(k) &&
+          Array.isArray(data)
+        ? data.length
+        : k === 'get_creative'
+          ? 1
+          : null
     db.exec(
-      'INSERT INTO tool_calls VALUES(?,?,?,?,?,?,?)',
+      'INSERT INTO tool_calls(id,run_id,tool,created,success,duration,error,response_bytes,history_rows) VALUES(?,?,?,?,?,?,?,?,?)',
       uid('call'),
       r.id,
       k.slice(0, 90),
@@ -183,11 +175,16 @@ export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
       Number(!error),
       ms,
       error,
+      bytes,
+      historyRows,
     )
     emit(
       'tool.finished',
       name +
-        (error ? ' · ' + error : ' · 成功' + (Array.isArray(data) ? '，返回 ' + data.length + ' 条' : '')),
+        (error ? ' · ' + error : ' · 成功' + (historyRows == null ? '' : '，返回 ' + historyRows + ' 条')) +
+        ' · ' +
+        bytes +
+        ' 字节',
     )
     return { success: !error, data }
   }

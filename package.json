@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build --config frontend/vite.config.ts",
     "start": "tsx backend/src/server.ts",
     "test": "tsx --test tests/*.test.ts",
+    "test:history": "tsx scripts/check-history.ts",
     "backup": "tsx scripts/backup.ts",
     "inspect": "tsx scripts/inspect.ts",
     "smoke": "tsx scripts/smoke.ts",

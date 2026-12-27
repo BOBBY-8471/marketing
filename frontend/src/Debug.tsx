@@ -5,6 +5,7 @@ import {
   defaultWebSearch,
   webLabels,
   type Detail,
+  type Original,
   type Task,
   type TaskRequest,
   type Run,
@@ -68,9 +69,14 @@ export function Debug() {
             : old,
         )
         if (
-          ['draft.saved', 'creative.saved', 'harness.started', 'usage.updated', 'validation.failed'].includes(
-            event.type,
-          )
+          [
+            'draft.saved',
+            'creative.saved',
+            'harness.started',
+            'usage.updated',
+            'validation.failed',
+            'tool.finished',
+          ].includes(event.type)
         ) {
           void load()
           if (event.type === 'creative.saved') void refresh()
@@ -216,12 +222,16 @@ export function Debug() {
               </div>
               <details>
                 <summary>
-                  输入 {num(run.usage.inputTokens)} · 输出 {num(run.usage.outputTokens)} tokens
+                  累计输入 {num(run.usage.inputTokens)} · 输出 {num(run.usage.outputTokens)} tokens
                 </summary>
                 <DataList
                   items={{
                     推理用量: num(run.usage.reasoningOutputTokens),
                     缓存输入: num(run.usage.cachedInputTokens),
+                    未缓存输入: num(d?.metrics.uncachedInput),
+                    每条平均输入: run.amount ? num(d?.metrics.inputPerEntry) : '尚无入库成果',
+                    最近输入增量: num(run.usage.lastInputDelta),
+                    峰值输入增量: num(run.usage.peakInputDelta),
                     上下文容量: num(run.usage.modelContextWindow),
                     输出上限: '由引擎管理',
                     工具费用: money(run.usage.toolCost),
@@ -231,7 +241,29 @@ export function Debug() {
                     工作目录: run.workdir,
                   }}
                 />
+                <small>
+                  每条平均输入按本次入库数量计算。输入增量取两次用量更新之间的差值，首次从零起算，无法据此判断单次请求大小。
+                </small>
               </details>
+              {d && (
+                <details>
+                  <summary>
+                    业务工具 {num(d.metrics.calls)} 次 ·{' '}
+                    {d.metrics.responseBytes == null
+                      ? '返回大小未知'
+                      : '返回 ' + num(d.metrics.responseBytes) + ' 字节'}
+                  </summary>
+                  <DataList
+                    items={{
+                      历史返回条数: num(d.metrics.historyRows),
+                      空检索次数: num(d.metrics.emptySearches),
+                    }}
+                  />
+                  <small>
+                    按工具返回的 JSON 统计，含重复命中，空检索只计成功调用。旧记录未采集的数据标为未知。
+                  </small>
+                </details>
+              )}
             </div>
             {run.status === 'Pending' && (
               <p className="queue-note">
@@ -332,18 +364,36 @@ function Config({ initial, submit, busy }: { initial: string; submit: (t: Task) 
     runtime: byId(initial).config.runtime,
   })
   const role = byId(draft.agentId)
+  const [originals, setOriginals] = useState<Original[]>([])
+  const [sourceError, sourceFail] = useState('')
+  const canReuse =
+    draft.agentId === 'A09' &&
+    draft.history &&
+    role?.config.capabilities.creativeAccess === 'read' &&
+    ['get_creative', 'get_used_creatives'].every((k) => role.config.tools.includes(k))
+  useEffect(() => {
+    if (!canReuse) return
+    let closed = false
+    sourceFail('')
+    request<Original[]>('creatives/originals')
+      .then((rows) => {
+        if (!closed) setOriginals(rows)
+      })
+      .catch((e) => {
+        if (!closed) sourceFail(e.message)
+      })
+    return () => {
+      closed = true
+    }
+  }, [canReuse, data.creativeCount])
   const change = (patch: Partial<TaskRequest>) => set({ ...draft, ...patch })
   if (!role) return <Empty>岗位已移除</Empty>
   const defaultWeb = defaultWebSearch(role.config, data.engine)
   const canSearch = defaultWeb !== 'disabled'
   const t: Task = { ...draft, web: canSearch ? (draft.web ?? defaultWeb) : 'disabled' }
-  const canReuse =
-    t.history &&
-    role.config.capabilities.creativeAccess === 'read' &&
-    ['get_creative', 'get_used_creatives'].every((k) => role.config.tools.includes(k))
   const active = data.runs.filter(live)
   const waiting = active.filter((r) => r.status === 'Pending').length
-  const selectedSource = t.reuse && data.creatives.find((c) => c.id === t.reuse?.creativeId)
+  const selectedSource = t.reuse && originals.find((c) => c.id === t.reuse?.creativeId)
   const cooldown = t.reuse?.date ? (role.config.cooldownDays ?? 21) - daysSince(t.reuse.date) : 0
   return (
     <form
@@ -393,6 +443,7 @@ function Config({ initial, submit, busy }: { initial: string; submit: (t: Task) 
             onChange={(e) => change({ goal: e.target.value })}
           />
         </Field>
+        <small>成稿保存在创意库。「复制文案」只复制标题和正文，营销策划与制作建议可单独展开。</small>
         {t.agentId === 'A09' && (
           <div className="stack role-input">
             <Field name="已实际使用的原作">
@@ -400,7 +451,7 @@ function Config({ initial, submit, busy }: { initial: string; submit: (t: Task) 
                 value={t.reuse?.creativeId || ''}
                 disabled={!canReuse}
                 onChange={(e) => {
-                  const source = data.creatives.find((c) => c.id === e.target.value)
+                  const source = originals.find((c) => c.id === e.target.value)
                   change({
                     reuse: source
                       ? {
@@ -415,15 +466,15 @@ function Config({ initial, submit, busy }: { initial: string; submit: (t: Task) 
                 }}
               >
                 <option value="">未指定原作</option>
-                {data.creatives
-                  .filter((c) => c.version)
-                  .map((c) => (
+                {canReuse &&
+                  originals.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.title} · v{c.version}
                     </option>
                   ))}
               </select>
             </Field>
+            {canReuse && sourceError && <small role="alert">{sourceError}</small>}
             {!canReuse ? (
               <small>请选择读取历史创意，并在岗位配置中开放创意详情和使用记录。</small>
             ) : !t.reuse ? (

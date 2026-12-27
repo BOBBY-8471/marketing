@@ -2,10 +2,10 @@
   "id": "A06",
   "name": "节日营销 Agent",
   "department": "creative",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "enabled": true,
   "implementationStatus": "pilot",
-  "description": "提前一周关注节日、二十四节气和地方节庆，从礼赠、联系和纪念中找选题。",
+  "description": "提前一至七天为节日、节气和地方活动写手机号文案，交代适用地区和使用期限。",
   "runtime": {
     "harness": "codex",
     "model": null,

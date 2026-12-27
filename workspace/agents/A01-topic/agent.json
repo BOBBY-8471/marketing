@@ -2,8 +2,8 @@
   "id": "A01",
   "name": "话题营销 Agent",
   "department": "creative",
-  "description": "找出让人改变选号决定的细节，让保留旧号和换新号的人都愿意讲讲理由。",
-  "version": "0.2.0",
+  "description": "从靓号升级、数字审美和长期使用中找出买家在意的细节，写成观察、观点或讨论。",
+  "version": "0.3.0",
   "enabled": true,
   "implementationStatus": "pilot",
   "runtime": {

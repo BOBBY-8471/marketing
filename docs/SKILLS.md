@@ -6,7 +6,7 @@
 ---
 name: creative-review
 description: 提交前检查读者价值、事实和差异。
-version: 1.1.0
+version: 1.2.0
 ---
 在正文中写明触发条件、检查方法、修正方式与案例入口。
 ```
@@ -15,19 +15,19 @@ version: 1.1.0
 
 ## 当前岗位与技能
 
-公共自检 creative-review 1.1.0 合并了参考包 meihao-self-check 的试读、数字与金额复核、同题变体判断和局部修订。沿用原标识及启停状态。公共工作与交付约定合并在 workspace/common/AGENTS.md，按本项目 submit_creative 的结构填写，企业信息以本次资料版本为准。
+公共自检 creative-review 1.2.0 检查标题里的手机语境、读者能否独立理解正文、制作交接、数字和金额、同题变体与局部修订。沿用原标识及启停状态。公共工作与交付约定合并在 workspace/common/AGENTS.md，按本项目 submit_creative 的结构填写，企业信息以本次资料版本为准。九岗均为 0.3.0，专属技能均为 1.2.0。正例以粗体标出标题，正文后另起一段写内部策划或制作说明，便于单独试读和检查。
 
-| 岗位 | 专属技能 1.0.0 | 检查重点 |
+| 岗位 | 专属技能 | 检查重点 |
 |---|---|---|
-| A01 话题 | meihao-topic | 双方各自的代价，什么条件会改变决定 |
-| A02 互动 | meihao-interaction | 题面可操作，答案另存，前导零与位次正确 |
-| A03 故事 | meihao-story | 假设与授权事实分开，行动推动情节 |
+| A01 话题 | meihao-topic | 与消费动机有关的具体观察、观点或分歧，不强求二选一 |
+| A02 互动 | meihao-interaction | 一个主要动作，媒介能支持，答案另存，偏好无对错 |
+| A03 故事 | meihao-story | 创业、回拨或升级中的动作推动选择，虚构与授权事实分开 |
 | A04 视觉 | meihao-visual | 分组能还原原串，不跨掩码计连续段 |
-| A05 热点 | meihao-trend | 原文、最新已知进展、失效条件 |
-| A06 节日 | meihao-festival | 北京时间提前 1 至 7 天，节点当天复核 |
-| A07 数字文化 | meihao-culture | 区分语境、数学性质与个人记忆 |
+| A05 热点 | meihao-trend | 先核实原文和最新进展，再对照历史，指出对买家的启发与失效条件 |
+| A06 节日 | meihao-festival | 按北京时间提前 1 至 7 天备稿，交代地区与使用期限，当天只复核 |
+| A07 数字文化 | meihao-culture | 从规律、语言语境与个人记忆写出选号理由，不推断价格或运势 |
 | A08 商业 | meihao-business | 选号、接听、回拨与变更代价 |
-| A09 再开发 | meihao-reuse | 使用凭据、原作版本、实质变化与冷却提醒 |
+| A09 再开发 | meihao-reuse | 一条有凭据的原作，核对版本和冷却提醒，新稿能独立读懂且有新动作或发现 |
 
 源文档来自 meihao-creative 4.0-docs-1，按岗位含义映射并适配当前工作台，无需依赖外部目录。技能模板在 workspace/agents/<岗位>/skills/<名称>/SKILL.md。任务准备时只复制本岗获准且启用的技能及公共技能到 .agents/skills。模型按需读取正文，运行事件 skill.loaded 记录实际读取的文件。登记和授权本身不表示模型使用过该技能。
 

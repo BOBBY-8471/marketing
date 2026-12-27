@@ -21,7 +21,7 @@ import {
   TriangleAlert,
   Cpu,
 } from 'lucide-react'
-import { type Snapshot, labels } from '../../shared/schema'
+import { type Snapshot, labels, pageSize, type CreativePage } from '../../shared/schema'
 import {
   AppContext,
   request,
@@ -38,7 +38,6 @@ import {
   num,
   duration,
   live,
-  download,
 } from './ui'
 import { Debug } from './Debug'
 import { Agents, Settings, Workspace } from './Manage'
@@ -233,7 +232,7 @@ function App() {
 }
 function Home() {
   const {
-    data: { runs, roles, creatives },
+    data: { runs, roles, creatives, creativeCount },
     go,
   } = useApp()
   const online = roles.filter((r) => ['可运行', '运行中', '运行失败'].includes(r.status))
@@ -246,7 +245,7 @@ function Home() {
       icon: Activity,
       to: 4,
     },
-    { text: '入库创意', value: creatives.length, note: '累计成果', icon: Lightbulb, to: 3 },
+    { text: '入库创意', value: creativeCount, note: '累计成果', icon: Lightbulb, to: 3 },
     {
       text: '已完成运行',
       value: runs.filter((r) => ['Completed', 'NoResult'].includes(r.status)).length,
@@ -310,7 +309,7 @@ function Home() {
             </button>
           </div>
           {creatives.length ? (
-            creatives.slice(0, 3).map((c) => <CreativeRow key={c.id} c={c} />)
+            creatives.map((c) => <CreativeRow key={c.id} c={c} />)
           ) : (
             <Empty>提交后的创意会出现在这里</Empty>
           )}
@@ -378,13 +377,54 @@ function Library() {
   const { data, go } = useApp()
   const [q, search] = useState('')
   const [who, filter] = useState('')
-  const items = data.creatives.filter(
-    (x) => (!who || x.agentId === who) && (x.title + x.body + x.creativeType).includes(q),
-  )
+  const [page, select] = useState(1)
+  const [response, set] = useState<{ path: string; data: CreativePage }>()
+  const [error, fail] = useState('')
+  const params = new URLSearchParams({ ...(who && { agentId: who }), ...(q && { q }) }).toString()
+  const path = 'creatives?page=' + page + '&' + params
+  const result = response?.path === path ? response.data : undefined
+  const delay = q ? 180 : 0
+  useEffect(() => {
+    let closed = false
+    set(undefined)
+    fail('')
+    const timer = setTimeout(() => {
+      request<CreativePage>(path)
+        .then((data) => {
+          if (!closed) set({ path, data })
+        })
+        .catch((e) => {
+          if (!closed) fail(e.message)
+        })
+    }, delay)
+    return () => {
+      closed = true
+      clearTimeout(timer)
+    }
+  }, [path, delay, data.creativeCount])
+  const pages = Math.ceil((result?.total || 0) / pageSize)
+  function turn(n: number) {
+    select(n)
+    window.scrollTo(0, 0)
+  }
   return (
     <>
-      <Title name="创意库" subtitle={'共 ' + data.creatives.length + ' 条已入库创意'}>
-        <button disabled={!items.length} onClick={() => download('美号网创意库', items)}>
+      <Title
+        name="创意库"
+        subtitle={
+          (params && result ? '匹配 ' + result.total + ' 条 · ' : '') + '总库 ' + data.creativeCount + ' 条'
+        }
+      >
+        <button
+          disabled={!result?.total}
+          onClick={() => {
+            const link = document.createElement('a')
+            link.href = '/api/creatives/export?' + params
+            link.download = '美号网创意库.json'
+            link.click()
+          }}
+          title="导出符合当前筛选条件的所有创意"
+        >
           <Download />
           导出创意
         </button>
@@ -396,19 +436,51 @@ function Library() {
       <div className="row filters">
         <label className="search">
           <Search />
-          <input placeholder="搜索标题、正文或类型" value={q} onChange={(e) => search(e.target.value)} />
+          <input
+            placeholder="搜索标题、正文或类型"
+            maxLength={3000}
+            value={q}
+            onChange={(e) => {
+              search(e.target.value)
+              select(1)
+            }}
+          />
         </label>
-        <select aria-label="筛选数字员工" value={who} onChange={(e) => filter(e.target.value)}>
-          <option value="">全部员工</option>
+        <select
+          aria-label="筛选数字员工"
+          value={who}
+          onChange={(e) => {
+            filter(e.target.value)
+            select(1)
+          }}
+        >
+          <option value="">总库 · 全部岗位</option>
           {data.roles.map((r) => (
             <option key={r.dir} value={r.config.id}>
-              {r.config.name}
+              {r.config.id} · {r.config.name}（{r.total}）
             </option>
           ))}
         </select>
       </div>
       <section className="panel">
-        {items.length ? items.map((c) => <CreativeRow key={c.id} c={c} />) : <Empty>暂无匹配创意</Empty>}
+        {result?.items.length ? (
+          result.items.map((c) => <CreativeRow key={c.id} c={c} />)
+        ) : (
+          <Empty>{error || (result ? '暂无匹配创意' : '正在读取创意…')}</Empty>
+        )}
+        {pages > 1 && (
+          <div className="row between pad">
+            <button disabled={page === 1} onClick={() => turn(page - 1)}>
+              上一页
+            </button>
+            <small>
+              第 {page} / {pages} 页
+            </small>
+            <button disabled={page >= pages} onClick={() => turn(page + 1)}>
+              下一页
+            </button>
+          </div>
+        )}
       </section>
     </>
   )

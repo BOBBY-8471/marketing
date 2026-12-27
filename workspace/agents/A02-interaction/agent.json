@@ -2,8 +2,8 @@
   "id": "A02",
   "name": "互动营销 Agent",
   "department": "creative",
-  "description": "设计一看就能玩的尾号谜题、记忆挑战或找不同，逐位验算后再揭晓答案。",
-  "version": "0.2.0",
+  "description": "用手机尾号找不同、选排法或试报号，让读者一眼就能玩，答案和揭晓方法另存。",
+  "version": "0.3.0",
   "enabled": true,
   "implementationStatus": "pilot",
   "runtime": {

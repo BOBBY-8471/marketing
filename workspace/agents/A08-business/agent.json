@@ -2,7 +2,7 @@
   "id": "A08",
   "name": "商业营销 Agent",
   "department": "creative",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "enabled": true,
   "implementationStatus": "pilot",
   "description": "从印包装、换名片或新店开业切入，讲清谁来选号、谁接来电、换号有何代价。",

@@ -2,10 +2,10 @@
   "id": "A07",
   "name": "数字文化 Agent",
   "department": "creative",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "enabled": true,
   "implementationStatus": "pilot",
-  "description": "分清谐音、地域习俗、数学规律和个人记忆，讲清一串数字为什么有意义。",
+  "description": "把数字规律、地方读法或个人纪念写成选号理由，分清可核事实与个人联想。",
   "runtime": {
     "harness": "codex",
     "model": null,

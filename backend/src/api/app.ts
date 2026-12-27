@@ -30,6 +30,27 @@ export function api(m: Manager) {
   })
   app.use(express.json({ limit: '512kb' }))
   app.get('/api/state', (_, res) => res.json(m.snapshot()))
+  const filter = z.strictObject({
+    agentId: z
+      .string()
+      .regex(/^A\d{2,4}$/)
+      .optional(),
+    q: z.string().max(3000).optional(),
+  })
+  const pageQuery = filter.extend({ page: z.coerce.number().int().min(1).max(1_000_000).default(1) })
+  app.get('/api/creatives', (req, res) => {
+    const { page, ...params } = pageQuery.parse(req.query)
+    res.json(db.library(params, page))
+  })
+  app.get('/api/creatives/export', (req, res) => {
+    res.attachment('meihao-creatives.json').json(db.exportLibrary(filter.parse(req.query)))
+  })
+  app.get('/api/creatives/originals', (_, res) => res.json(db.originals()))
+  app.get('/api/creatives/:id', (req, res) => {
+    const item = db.entry(req.params.id)
+    if (!item) throw Error('未找到创意')
+    res.json(item)
+  })
   app.post('/api/inspect', async (_, res) => {
     res.json(await m.inspect())
   })

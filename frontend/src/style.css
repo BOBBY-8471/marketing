@@ -1100,6 +1100,12 @@ pre,
 .summary details {
   border: 0;
 }
+.debug .summary details[open] {
+  padding-bottom: 14px;
+}
+.debug .summary dl > div {
+  grid-template-columns: 92px minmax(0, 1fr);
+}
 .timeline,
 .results {
   max-height: calc(100vh - 305px);

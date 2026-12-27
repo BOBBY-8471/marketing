@@ -15,7 +15,7 @@ try {
     sample: true,
     web: 'disabled',
     extra:
-      '本轮为系统验收，请通过 read_workspace 阅读 AGENTS.md 和 creative-review 技能正文，使用 get_company_profile 与 search_creatives 查看企业资料及历史参考。自主决定具体创作方法。',
+      '本轮为系统验收，请通过 read_workspace 阅读 creative-review 技能正文，使用 get_company_profile 与 search_creatives 查看企业资料及测试参考。自主决定具体创作方法。',
   })
   app.bus.on(run.id, (e) => console.log(e.type, e.message))
   console.log(run.id)

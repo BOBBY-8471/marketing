@@ -10,7 +10,8 @@ import {
 } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
-import type { Run, Entry } from '../../../shared/schema'
+import { pageSize, type Run, type Entry, type CreativePage, type Original } from '../../../shared/schema'
+import { migrateHistory } from './history'
 export const now = () => new Date().toISOString()
 export const uid = (kind: string) => kind + '_' + randomUUID()
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 12)
@@ -68,7 +69,32 @@ CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);
 INSERT INTO settings VALUES('concurrency','1');
 `,
   `ALTER TABLE task_runs ADD COLUMN input_snapshot TEXT;`,
+  `ALTER TABLE tool_calls ADD COLUMN response_bytes INTEGER;
+   ALTER TABLE tool_calls ADD COLUMN history_rows INTEGER;
+   CREATE INDEX tool_call_run ON tool_calls(run_id);`,
+  migrateHistory,
 ]
+const currentVersion = `(SELECT max(v.version) FROM creative_versions v
+  WHERE v.creative_id=c.id AND v.payload=c.payload) AS version`
+type LibraryFilter = { agentId?: string; q?: string }
+function libraryQuery({ agentId, q }: LibraryFilter) {
+  const where: string[] = []
+  const args: string[] = []
+  if (agentId) {
+    where.push('s.agent_id=?')
+    args.push(agentId)
+  }
+  if (q) {
+    where.push(
+      `(instr(json_extract(c.payload,'$.title'),?) OR instr(json_extract(c.payload,'$.body'),?) OR instr(s.creative_type,?))`,
+    )
+    args.push(q, q, q)
+  }
+  const from =
+    'FROM creative_search s JOIN creatives c ON c.id=s.id' +
+    (where.length ? ' WHERE ' + where.join(' AND ') : '')
+  return { from, args }
+}
 export class Store {
   db: DatabaseSync
   home: string
@@ -83,8 +109,13 @@ export class Store {
     this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;')
     const v = this.get('PRAGMA user_version').user_version
     if (v > migrations.length) throw Error('数据库版本比程序新')
-    migrations.forEach((sql, i) => {
-      if (i >= v) this.db.exec('BEGIN IMMEDIATE;' + sql + 'PRAGMA user_version=' + (i + 1) + ';COMMIT;')
+    migrations.forEach((migration, i) => {
+      if (i < v) return
+      this.tx(() => {
+        if (typeof migration === 'string') this.db.exec(migration)
+        else migration(this)
+        this.db.exec('PRAGMA user_version=' + (i + 1))
+      })
     })
     if (!this.get('SELECT version FROM company_profiles LIMIT 1')) {
       const dir = join(root, 'workspace/common/company')
@@ -150,20 +181,52 @@ export class Store {
     return r
   }
   entries(run?: string): Entry[] {
+    return this.readEntries(
+      'FROM creatives c ' + (run === undefined ? '' : 'WHERE c.run_id=? ') + 'ORDER BY c.rowid DESC',
+      run === undefined ? [] : [run],
+    )
+  }
+  entry(id: string): Entry | undefined {
+    return this.readEntries('FROM creatives c WHERE c.id=?', [id])[0]
+  }
+  private readEntries(query: string, args: string[]): Entry[] {
+    return this.all(`SELECT c.id,c.run_id,c.created,c.payload,${currentVersion} ${query}`, ...args).map(
+      (x) => ({
+        ...JSON.parse(x.payload),
+        id: x.id,
+        run_id: x.run_id,
+        created: x.created,
+        version: x.version,
+      }),
+    )
+  }
+  library(filter: LibraryFilter, page = 1, limit = pageSize): CreativePage {
+    const { from, args } = libraryQuery(filter)
+    const total = filter.q
+      ? this.get('SELECT count(*) n ' + from, ...args).n
+      : this.get(
+          'SELECT count(*) n FROM creative_search' + (filter.agentId ? ' WHERE agent_id=?' : ''),
+          ...args,
+        ).n
+    const items = this.all(
+      `SELECT c.id,c.created,s.agent_id AS agentId,s.creative_type AS creativeType,
+       json_extract(c.payload,'$.title') AS title,substr(json_extract(c.payload,'$.body'),1,140) AS body
+       ${from} ORDER BY s.seq DESC LIMIT ? OFFSET ?`,
+      ...args,
+      limit,
+      (page - 1) * limit,
+    )
+    return { total, items }
+  }
+  exportLibrary(filter: LibraryFilter) {
+    const { from, args } = libraryQuery(filter)
+    return this.readEntries(from + ' ORDER BY s.seq DESC', args)
+  }
+  originals(): Original[] {
     return this.all(
-      `SELECT c.*, (SELECT max(v.version) FROM creative_versions v
-         WHERE v.creative_id=c.id AND v.payload=c.payload) AS version
-       FROM creatives c ` +
-        (run ? 'WHERE c.run_id=? ' : '') +
-        'ORDER BY c.rowid DESC',
-      ...(run ? [run] : []),
-    ).map((x) => ({
-      ...JSON.parse(x.payload),
-      id: x.id,
-      run_id: x.run_id,
-      created: x.created,
-      version: x.version,
-    }))
+      `SELECT c.id,c.created,json_extract(c.payload,'$.title') AS title,${currentVersion}
+       FROM creatives c ORDER BY c.rowid DESC`,
+    ).filter((x) => x.version)
   }
   get concurrency() {
     return Number(this.get("SELECT value FROM settings WHERE key='concurrency'").value)

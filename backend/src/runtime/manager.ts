@@ -17,6 +17,7 @@ import {
   type EngineInfo,
   type Snapshot,
   type Detail,
+  type RunMetrics,
 } from '../../../shared/schema'
 export class Manager {
   registry: Registry
@@ -218,6 +219,8 @@ export class Manager {
         return
       }
       const invoke = gateway(this.db, r, w, event)
+      let previousInput = 0
+      let peakInputDelta: number | undefined
       await this.harness.execute(
         {
           run: r,
@@ -228,14 +231,24 @@ export class Manager {
           invoke: (k, p) =>
             signal.aborted ? { success: false, data: { error: '任务已停止' } } : invoke(k, p),
           usage: (meter) => {
-            this.db.exec('UPDATE task_runs SET usage=? WHERE id=?', json(meter), id)
+            // The CLI supplies cumulative totals. An update need not correspond to one request.
+            const total = meter.inputTokens
+            const lastInputDelta = total != null && total >= previousInput ? total - previousInput : undefined
+            if (total != null) previousInput = total
+            if (lastInputDelta != null) peakInputDelta = Math.max(peakInputDelta ?? 0, lastInputDelta)
+            this.db.exec(
+              'UPDATE task_runs SET usage=? WHERE id=?',
+              json({ ...meter, lastInputDelta, peakInputDelta }),
+              id,
+            )
             event(
               'usage.updated',
               '输入 ' +
                 (meter.inputTokens ?? '未知') +
                 ' · 输出 ' +
                 (meter.outputTokens ?? '未知') +
-                ' tokens',
+                ' tokens' +
+                (lastInputDelta == null ? '' : ' · 本区间新增输入 ' + lastInputDelta),
             )
           },
         },
@@ -259,10 +272,30 @@ export class Manager {
     this.running.get(id)?.abort(reason)
     this.finish(id, reason, labels[reason])
   }
+  private metrics(run: Run): RunMetrics {
+    const { inputTokens, cachedInputTokens } = run.usage
+    const stats = this.db.get(
+      `SELECT count(*) calls,
+          CASE WHEN count(*)=count(response_bytes) THEN coalesce(sum(response_bytes),0) END responseBytes,
+          CASE WHEN count(*)=count(response_bytes) THEN coalesce(sum(history_rows),0) END historyRows,
+          CASE WHEN count(*)=count(response_bytes) THEN count(*) FILTER (WHERE history_rows=0) END emptySearches
+        FROM tool_calls WHERE run_id=?`,
+      run.id,
+    )
+    return {
+      ...stats,
+      uncachedInput:
+        inputTokens != null && cachedInputTokens != null && inputTokens >= cachedInputTokens
+          ? inputTokens - cachedInputTokens
+          : null,
+      inputPerEntry: inputTokens != null && run.amount ? Math.round(inputTokens / run.amount) : null,
+    }
+  }
   detail(id: string): Detail {
     const run = this.db.run(id)
     return {
       run,
+      metrics: this.metrics(run),
       events: this.db.all('SELECT * FROM task_events WHERE run_id=? ORDER BY seq', id),
       drafts: this.db.all('SELECT * FROM creative_drafts WHERE run_id=? ORDER BY rowid DESC', id),
       creatives: this.db.entries(id),
@@ -271,6 +304,7 @@ export class Manager {
   }
   snapshot(): Snapshot {
     const { db, registry } = this
+    const recent = db.library({}, 1, 3)
     return {
       roles: registry.list(this.engine),
       errors: registry.errors,
@@ -281,7 +315,8 @@ export class Manager {
       skills: registry.skills.map(({ folder, ...s }) => s),
       tools: registry.catalog(),
       calls: db.all('SELECT * FROM tool_calls ORDER BY rowid DESC LIMIT 200'),
-      creatives: db.entries(),
+      creatives: recent.items,
+      creativeCount: recent.total,
       concurrency: db.concurrency,
     }
   }

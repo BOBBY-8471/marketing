@@ -2,10 +2,10 @@
   "id": "A03",
   "name": "故事营销 Agent",
   "department": "creative",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "enabled": true,
   "implementationStatus": "pilot",
-  "description": "用一个报号习惯或一次回拨写出人物的选择，分清假设故事和授权案例。",
+  "description": "从第一张名片、熟客回拨或个人升级写出换号的故事，分清虚构情节和授权事实。",
   "runtime": {
     "harness": "codex",
     "model": null,

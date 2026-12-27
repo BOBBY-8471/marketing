@@ -18,7 +18,16 @@ import {
   Recycle,
   type LucideIcon,
 } from 'lucide-react'
-import { active, labels, efforts, type Agent, type Entry, type Run, type Snapshot } from '../../shared/schema'
+import {
+  active,
+  labels,
+  efforts,
+  type Agent,
+  type Entry,
+  type Run,
+  type Snapshot,
+  type CreativePreview,
+} from '../../shared/schema'
 export const pages = ['工作概览', '数字员工', '运行调试', '创意库', '运行记录', '工作空间', '系统设置']
 export type AppState = {
   data: Snapshot
@@ -235,7 +244,7 @@ export function download(name: string, value: unknown) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
-export function Creative({ c, expand = false }: { c: Entry; expand?: boolean }) {
+export function Creative({ c }: { c: Entry }) {
   const { toast, go } = useApp()
   const [copied, set] = useState(false)
   return (
@@ -246,21 +255,18 @@ export function Creative({ c, expand = false }: { c: Entry; expand?: boolean }) 
       </div>
       <h3>{c.title}</h3>
       <p className="body">{c.body}</p>
-      <details open={expand}>
-        <summary>创意策划</summary>
+      <details>
+        <summary>营销策划与制作建议</summary>
         <DataList
           items={{
-            创作来源: c.sourceType,
             目标客户: c.audience,
             营销目的: c.marketingPurpose,
             创意机制: c.mechanism,
-            原始构思: c.brief.concept,
-            策划说明: c.brief.plan,
-            参与方式: c.brief.action,
-            创作假设: c.brief.assumption,
+            核心构思: c.brief.concept,
+            策划与制作: c.brief.plan,
+            读者反应: c.brief.action,
             商品依赖: c.productDependency,
             商品匹配: c.brief.match,
-            实质差异: c.brief.difference,
           }}
         />
       </details>
@@ -268,6 +274,9 @@ export function Creative({ c, expand = false }: { c: Entry; expand?: boolean }) 
         <summary>自检与来源</summary>
         <DataList
           items={{
+            创作来源: c.sourceType,
+            创作假设: c.brief.assumption,
+            实质差异: c.brief.difference,
             亮点: c.selfReview.strengths,
             局限: c.selfReview.weaknesses,
             风险: c.selfReview.risks,
@@ -276,6 +285,7 @@ export function Creative({ c, expand = false }: { c: Entry; expand?: boolean }) 
             原始创意: c.parentCreativeIds,
             数字员工: c.agentId,
             创意编号: c.id,
+            创意版本: c.version,
           }}
         />
         <button className="link" onClick={() => go(2, c.run_id)}>
@@ -313,7 +323,25 @@ export function Creative({ c, expand = false }: { c: Entry; expand?: boolean }) 
     </article>
   )
 }
-export function CreativeRow({ c }: { c: Entry }) {
+function CreativeDetails({ id }: { id: string }) {
+  const [item, set] = useState<Entry>()
+  const [error, fail] = useState('')
+  useEffect(() => {
+    let closed = false
+    request<Entry>('creatives/' + encodeURIComponent(id))
+      .then((c) => {
+        if (!closed) set(c)
+      })
+      .catch((e) => {
+        if (!closed) fail(e.message)
+      })
+    return () => {
+      closed = true
+    }
+  }, [id])
+  return item ? <Creative c={item} /> : <Empty>{error || '正在读取创意…'}</Empty>
+}
+export function CreativeRow({ c }: { c: CreativePreview }) {
   const { open } = useApp()
   return (
     <button
@@ -321,13 +349,14 @@ export function CreativeRow({ c }: { c: Entry }) {
       onClick={() =>
         open(
           <Modal title="创意详情">
-            <Creative c={c} expand />
+            <CreativeDetails id={c.id} />
           </Modal>,
         )
       }
     >
       <div className="row">
         <span className="label">{c.creativeType}</span>
+        <small>{c.agentId}</small>
         <small>{date(c.created)}</small>
       </div>
       <h3>{c.title}</h3>

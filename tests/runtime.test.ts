@@ -4,9 +4,10 @@ import { mkdtempSync, mkdirSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Store, save, read, json, files } from '../backend/src/database/db'
+import { duplicate, key, searchHistory, similarHistory, similarity } from '../backend/src/database/history'
 import { Manager } from '../backend/src/runtime/manager'
 import { unavailable, type Harness, type Prepared } from '../backend/src/harness/codex'
-import { active, type Task } from '../shared/schema'
+import { active, creative, type Task } from '../shared/schema'
 import { beijingDate, goalFor } from '../shared/roleTasks'
 import { api } from '../backend/src/api/app'
 import { DatabaseSync } from 'node:sqlite'
@@ -35,6 +36,18 @@ const draft = {
   selfReview: { strengths: ['有取舍'], weaknesses: [], risks: [] },
 }
 const next = { ...draft, title: '选手机靓号，什么节奏读得更顺？', body: '回文和重复两种风格，你会怎么选？' }
+test('标题可以陈述、提问或写手机尾号，只有四连号或裸尾号不通过', () => {
+  for (const title of [
+    '手机号的四连号，读起来有节奏',
+    '换了手机靓号，旧名片还能用多久？',
+    '手机尾号只差一位',
+    '手机的尾号也能这样分组',
+    '靓号升级前先看看通话记录',
+  ])
+    assert(creative.safeParse({ ...draft, title }).success, title)
+  for (const title of ['有了四连号，为什么还想换五连号？', '四连号', '这个尾号值得换吗', '好看的数字'])
+    assert(!creative.safeParse({ ...draft, title, body: '正文写了手机号也不够' }).success, title)
+})
 const until = async (fn: () => boolean) => {
   for (let i = 0; i < 150; i++) {
     if (fn()) return
@@ -72,7 +85,7 @@ test('动态岗位、技能冲突、缺失和停用，配置不影响其他岗�
   const { m, db, root } = await setup()
   assert.equal(m.snapshot().roles.length, 9)
   const review = m.registry.skills.find((s) => s.id === 'common-creative-review')!
-  assert.equal(review.version, '1.1.0')
+  assert.equal(review.version, '1.2.0')
   assert.equal(m.snapshot().tools.filter((t) => t.available).length, 7)
   assert.equal(m.snapshot().roles.filter((r) => r.status === '可运行').length, 9)
   const a = m.registry.get('A01').config
@@ -115,6 +128,62 @@ const specialty = {
 }
 const skillPath = (name: string) => '.agents/skills/' + name + '/SKILL.md'
 
+test('九岗的示例标题和正文可单独提交，制作提示另列', async () => {
+  const { db, m } = await setup()
+  try {
+    for (const [agentId, name] of Object.entries(specialty)) {
+      const role = m.registry.get(agentId)
+      const skill = m.registry.selected(role.config).find((s) => s.name === name)!
+      assert.match(goalFor(agentId), /营销文案/, agentId)
+      const examples = skill.content
+        .replaceAll('\r\n', '\n')
+        .split(/^## /m)
+        .filter((s) => /^\*\*/m.test(s))
+      assert(examples.length > 0, agentId)
+      for (const example of examples) {
+        const match = example.match(/^\*\*(.+)\*\*\n\n([\s\S]+?)\n\n((?:内部策划|制作说明).+)/m)
+        assert(match, agentId + ' 示例需分开对外文案和制作说明')
+        const [, title, body, plan] = match
+        const parsed = creative.parse({ ...draft, agentId, title, body, brief: { ...draft.brief, plan } })
+        assert.equal(parsed.title, title)
+        assert.equal(parsed.body, body)
+        assert.doesNotMatch(body, /brief\.|内部策划|制作说明|营销目的|自检结果/)
+      }
+    }
+  } finally {
+    db.close()
+  }
+})
+
+test('明显的制作标签和未填占位符退回草稿，正文正常谈及制作和短题面仍可入库', async () => {
+  const { db, m, end } = await setup(async (job) => {
+    for (const invalid of [
+      { title: '挑手机尾号【待填写标题】' },
+      { body: '看这组示意尾号。\n制作建议：放大最后两位' },
+      { body: '**营销目的**: 激发兴趣' },
+      { body: '你喜欢这组尾号吗？[此处插入示意号码]' },
+    ]) {
+      const result = job.invoke('submit_creative', { ...draft, ...invalid })
+      assert.equal(result.success, false)
+      assert.match(json(result.data), /补全给消费者看的营销文案/)
+    }
+    const brief = { ...draft.brief, plan: '制作建议：先出示意尾号，再框出最后两位。' }
+    for (const [title, body] of [
+      ['制作名片时，手机尾号怎么排？', '把示意尾号放进名片样稿，拿远一点看看。'],
+      ['找找手机尾号里多出的数字', '示意尾号 6688 和 66888，哪组多了一个 8？'],
+    ])
+      assert(job.invoke('submit_creative', { ...draft, title, body, brief }).success)
+  })
+  try {
+    const done = await end(m.create(base).id)
+    assert.equal(done.run.status, 'Completed', done.run.reason ?? '')
+    assert.equal(done.creatives.length, 2)
+    assert.equal(done.drafts.filter((d) => d.error.includes('补全给消费者看的营销文案')).length, 4)
+  } finally {
+    db.close()
+  }
+})
+
 test('九岗按正式模板独立运行，各自读取授权技能并提交，验收题与其他岗位隔离', async () => {
   const bodies = [
     '如果只能保留一个手机号，你最不想错过谁的电话？',
@@ -140,6 +209,8 @@ test('九岗按正式模板独立运行，各自读取授权技能并提交，�
     if (job.run.agent_id === 'A06') assert.match(job.prompt, /主动查阅权威来源/)
     assert.deepEqual(context.skills.map((s: { name: string }) => s.name).sort(), [...names].sort())
     assert.equal(job.instructions.split('# 美号网营销创意部').length, 2)
+    assert.match(job.instructions, /完整的营销文案/)
+    assert.match(job.instructions, /只复制 title 和 body/)
     assert(job.instructions.includes('# ' + job.run.agent_id + '｜'))
     assert(!job.prompt.includes('acceptance.md'))
     for (const name of ['creative-review', ...Object.values(specialty)]) {
@@ -398,6 +469,138 @@ test('逐条提交、字段校验、隐私脱敏、查重、运行失败保留�
   assert.throws(() => m.repeat(r2.id, true), /达到目标/)
   db.close()
 })
+test('本岗摘要、跨岗批量比对、按 ID 读取和禁止历史时的全局查重', async () => {
+  const original = {
+    ...draft,
+    agentId: 'A08',
+    title: '印包装前先选好手机尾号',
+    body: '新店的包装明天就要付印。请先拿一张纸样，确认老客户回拨的时候由哪家分店负责接听，再决定把哪个联系方式印到箱子上。',
+    mechanism: '从包装重印的时点看长期回拨成本',
+  }
+  let originalId = ''
+  const { m, db, end } = await setup(async (j) => {
+    const context = JSON.parse(j.prompt.slice(j.prompt.indexOf('{')))
+    assert(!context.documents.includes('AGENTS.md'))
+    assert(!context.documents.includes('memory/notes.json'))
+    assert(!j.invoke('read_workspace', { path: 'AGENTS.md' }).success)
+    assert.equal(read(join(j.run.workdir, 'AGENTS.md')), j.instructions)
+    if (j.run.agent_id === 'A08') {
+      const accepted = j.invoke('submit_creative', original)
+      assert(accepted.success, json(accepted.data))
+      originalId = (accepted.data as { id: string }).id
+      return
+    }
+    if (!j.run.input.history) {
+      assert(!('recentCreatives' in context))
+      assert(!j.invoke('search_creatives', { keyword: '' }).success)
+      assert(!j.invoke('find_similar_creatives', { text: original.body }).success)
+      assert(!j.invoke('get_creative', { id: originalId }).success)
+      const denied = j.invoke('submit_creative', { ...draft, body: original.body + '。' })
+      assert(!denied.success)
+      assert(!json(denied.data).includes(original.title))
+      return
+    }
+    if (j.run.previous) {
+      assert.equal(context.recentCreatives.length, 1)
+      assert.equal(context.historyScope, '同任务最近入库')
+      assert(!j.prompt.includes(draft.title))
+      assert(!j.prompt.includes(draft.body))
+      assert(!('previousTitles' in context))
+      return
+    }
+    assert.deepEqual(context.recentCreatives, [])
+    assert.deepEqual(j.invoke('search_creatives', { keyword: '包装' }).data, [])
+    assert(!j.invoke('search_creatives', { keyword: '', agentId: 'A08' }).success)
+    const batch = j.invoke('find_similar_creatives', {
+      texts: ['陌生星球', original.mechanism, original.title],
+    })
+    assert(batch.success)
+    const hits = batch.data as any[]
+    assert.deepEqual(
+      hits.map((h) => [h.id, h.candidate, h.matchedOn, h.score]),
+      [
+        [originalId, 2, 'mechanism', 1],
+        [originalId, 3, 'title', 1],
+      ],
+    )
+    assert(hits.every((h) => h.agentId === 'A08' && !('title' in h || 'body' in h)))
+    assert(!j.invoke('find_similar_creatives', { text: '测试', texts: ['测试'] }).success)
+    assert(!j.invoke('find_similar_creatives', { texts: Array(6).fill('测试') }).success)
+    assert.deepEqual(j.invoke('find_similar_creatives', { text: '陌生星球' }).data, [])
+    assert.equal((j.invoke('get_creative', { id: originalId }).data as any).body, original.body)
+    for (const conflict of [
+      { title: original.title + '！' },
+      { body: original.body },
+      { body: original.body + '再确认' },
+    ]) {
+      const result = j.invoke('submit_creative', { ...draft, ...conflict })
+      assert(!result.success)
+      assert.match(json(result.data), /重复/)
+    }
+    assert(j.invoke('submit_creative', { ...draft, mechanism: original.mechanism }).success)
+    const own = j.invoke('search_creatives', { keyword: '最早' })
+    assert(own.success)
+    assert.equal((own.data as any[]).length, 1)
+    assert.deepEqual(Object.keys((own.data as any[])[0]).sort(), [
+      'agentId',
+      'creativeType',
+      'id',
+      'mechanism',
+    ])
+  })
+  try {
+    const first = await end(m.create({ ...base, agentId: 'A08' }).id)
+    assert.equal(first.run.status, 'Completed', first.run.reason ?? '')
+    const next = await end(m.create(base).id)
+    assert.equal(next.run.status, 'Completed', next.run.reason ?? '')
+    assert.equal(next.drafts.filter((d) => d.error).length, 3)
+    const resumed = await end(m.repeat(next.run.id, true).id)
+    assert.equal(resumed.run.status, 'NoResult', resumed.run.reason ?? '')
+    const blocked = await end(m.create({ ...base, history: false }).id)
+    assert.match(blocked.drafts[0].error, /重复/)
+    assert.equal(blocked.run.reason, '草稿未通过校验，请查看字段提示')
+    assert.equal(db.get('SELECT count(*) n FROM creative_search').n, 2)
+  } finally {
+    db.close()
+  }
+})
+test('工具统计按本次运行计算，区分缓存、用量区间、空检索、错误和历史缺失', async () => {
+  let bytes = 0
+  const { m, db, end } = await setup(async (j) => {
+    j.usage({ inputTokens: 90, cachedInputTokens: 30 })
+    j.usage({ inputTokens: 230, cachedInputTokens: 80 })
+    j.usage({ inputTokens: 240, cachedInputTokens: 90, outputTokens: 25 })
+    const results = [
+      j.invoke('search_creatives', {}),
+      j.invoke('get_creative', { id: 'missing' }),
+      j.invoke('submit_creative', draft),
+      j.invoke('submit_creative', next),
+      j.invoke('search_creatives', { keyword: '' }),
+    ]
+    bytes = results.reduce((n, r) => n + Buffer.byteLength(json(r.data)), 0)
+  })
+  try {
+    const d = await end(m.create(base).id)
+    assert.equal(d.run.status, 'Completed')
+    assert.deepEqual(d.metrics, {
+      calls: 5,
+      responseBytes: bytes,
+      historyRows: 2,
+      emptySearches: 1,
+      uncachedInput: 150,
+      inputPerEntry: 120,
+    })
+    assert.equal(d.run.usage.lastInputDelta, 10)
+    assert.equal(d.run.usage.peakInputDelta, 140)
+    db.exec('UPDATE tool_calls SET response_bytes=NULL,history_rows=NULL WHERE run_id=?', d.run.id)
+    const old = m.detail(d.run.id).metrics
+    assert.equal(old.responseBytes, null)
+    assert.equal(old.historyRows, null)
+    assert.equal(old.emptySearches, null)
+  } finally {
+    db.close()
+  }
+})
 test('预算保护及模型、供应商、权限边界', async () => {
   let calls = 0
   const { db, m, end } = await setup(async () => {
@@ -448,8 +651,103 @@ test('单服务保护、迁移、意外退出恢复与历史保留', async () =>
   const next = new Manager(other, h)
   assert.equal(next.detail(r.id).run.status, 'Interrupted')
   assert.equal(next.snapshot().runs.length, 1)
-  assert.equal(other.get('PRAGMA user_version').user_version, 2)
+  assert.equal(other.get('PRAGMA user_version').user_version, 4)
   other.close()
+})
+test('旧库迁移为原作回填索引，双字相似度保持 0.86 分界，摘要有界', () => {
+  mkdirSync('.local/checks', { recursive: true })
+  const home = mkdtempSync(resolve('.local/checks/migrate-'))
+  mkdirSync(join(home, 'data'))
+  const old = new DatabaseSync(join(home, 'data/creative.sqlite'))
+  old.exec(`CREATE TABLE company_profiles(version INTEGER PRIMARY KEY,created TEXT,docs TEXT);
+    CREATE TABLE tool_calls(id TEXT PRIMARY KEY,run_id TEXT,tool TEXT,created TEXT,success INTEGER,duration INTEGER,error TEXT);
+    CREATE TABLE creatives(id TEXT PRIMARY KEY,run_id TEXT,draft_id TEXT UNIQUE,created TEXT,payload TEXT,title_key TEXT UNIQUE,body_key TEXT UNIQUE);
+    CREATE TABLE creative_versions(creative_id TEXT,version INTEGER,payload TEXT,created TEXT,PRIMARY KEY(creative_id,version));
+    PRAGMA user_version=2;`)
+  const glyphs = (start: number, len: number) =>
+    Array.from({ length: len }, (_, i) => String.fromCodePoint(start + i)).join('')
+  const body = glyphs(0x4e00, 51)
+  const original = { ...draft, body, creativeType: '类型'.repeat(80), mechanism: '机制'.repeat(400) }
+  for (let i = 0; i < 7; i++) {
+    const item = i ? { ...original, title: '手机尾号' + i, body: glyphs(0x5000 + i * 100, 51) } : original
+    old
+      .prepare('INSERT INTO creatives(id,payload,title_key,body_key) VALUES(?,?,?,?)')
+      .run('old' + i, json(item), key(item.title), key(item.body))
+    old
+      .prepare('INSERT INTO creative_versions(creative_id,version,payload) VALUES(?,?,?)')
+      .run('old' + i, 1, json(item))
+  }
+  old.close()
+  const db = new Store(resolve('.'), home)
+  try {
+    const recent = searchHistory(db, 'A01')
+    assert.deepEqual(
+      recent.map((s) => s.id),
+      ['old6', 'old5', 'old4', 'old3', 'old2'],
+    )
+    assert(Buffer.byteLength(json(recent)) <= 2048)
+    assert.equal(db.entry('old0')?.version, 1)
+    assert.equal(db.entry('old0')?.body, body)
+    assert.equal(db.get('SELECT count(*) n FROM creative_versions').n, 7)
+    for (const common of [42, 43, 44]) {
+      const changed = body.slice(0, common + 1) + glyphs(0x6000, 50 - common)
+      const score = similarity(body, changed)
+      assert.equal(score, common / 50)
+      assert.equal(similarHistory(db, changed)[0].score, score)
+      assert.equal(duplicate(db, { ...draft, title: '新手机号', body: changed }, []), score >= 0.86)
+    }
+  } finally {
+    db.close()
+  }
+})
+test('人工创意库按岗分页，完整导出与原作选择均不受首页三条预览限制', async () => {
+  let i = 0
+  const { m, db, end } = await setup(async (j) => {
+    for (let n = 0; n < j.run.input.count; n++) {
+      const c = {
+        ...draft,
+        agentId: j.run.agent_id,
+        title: '手机号测试' + i,
+        body: String.fromCodePoint(0x4e00 + i).repeat(160) + '可检索的末段',
+      }
+      i++
+      const result = j.invoke('submit_creative', c)
+      assert(result.success, json(result.data))
+    }
+  })
+  const server = api(m).listen(0, '127.0.0.1')
+  await new Promise<void>((ok) => server.once('listening', ok))
+  try {
+    for (const agentId of ['A01', 'A08']) {
+      const d = await end(m.create({ ...base, agentId, count: 12 }).id)
+      assert.equal(d.run.amount, 12, d.run.reason ?? '')
+    }
+    const origin = 'http://127.0.0.1:' + (server.address() as any).port + '/api/'
+    const get = async (path: string) => (await fetch(origin + path)).json()
+    const state = await get('state')
+    assert.equal(state.creativeCount, 24)
+    assert.equal(state.creatives.length, 3)
+    const last = await get('creatives?page=2')
+    assert.equal(last.items.length, 4)
+    assert.equal(last.items[3].title, '手机号测试0')
+    assert.equal(last.items[3].body.length, 140)
+    assert(!('brief' in last.items[3]))
+    const item = await get('creatives/' + last.items[3].id)
+    assert.equal(item.version, 1)
+    assert(item.body.endsWith('可检索的末段'))
+    assert.equal((await get('creatives?agentId=A01&q=可检索的末段')).total, 12)
+    assert.equal((await get('creatives?q=匹配不到')).total, 0)
+    assert.equal((await get('creatives/originals')).length, 24)
+    assert.deepEqual(await get('creatives/export'), db.entries())
+    assert.deepEqual(
+      await get('creatives/export?agentId=A01'),
+      db.entries().filter((c) => c.agentId === 'A01'),
+    )
+    assert.equal((await fetch(origin + 'creatives?page=0')).status, 400)
+  } finally {
+    server.close()
+    db.close()
+  }
 })
 test('HTTP 安全边界、SSE 事件续传、历史导出与备份', async () => {
   const { db, m, end } = await setup()

@@ -2,10 +2,10 @@
   "id": "A04",
   "name": "视觉营销 Agent",
   "department": "creative",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "enabled": true,
   "implementationStatus": "pilot",
-  "description": "通过分组、停顿和对齐，让读者看出同一串数字里容易错过的规律。",
+  "description": "用分组和并排对照展示手机尾号的排列美感，标清制作时必须保留的数字和位次。",
   "runtime": {
     "harness": "codex",
     "model": null,

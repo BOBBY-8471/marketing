@@ -1,5 +1,6 @@
 import { chromium } from 'playwright'
 import { goalFor, beijingDate } from '../shared/roleTasks'
+import { pageSize } from '../shared/schema'
 import { mkdirSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 const browser = await chromium.launch({ headless: true })
@@ -15,6 +16,9 @@ try {
   })
   await page.goto(base)
   await page.getByRole('heading', { name: '工作概览' }).waitFor()
+  const { creativeCount, creatives } = await (await page.request.get(base + '/api/state')).json()
+  assert.equal(creatives.length, Math.min(creativeCount, 3))
+  assert(creatives.every((c: object) => !('brief' in c)))
   const shot = async (name: string) => {
     await page.screenshot({ path: dir + '/' + name + '.png', fullPage: true })
     assert(
@@ -30,21 +34,71 @@ try {
       await page.getByRole('button', { name: '配置', exact: true }).first().click()
       await page.getByText('保存配置').waitFor()
       const dialog = page.getByRole('dialog')
-      await dialog.getByText(/让双方都愿意开口 · meihao-topic/).waitFor()
+      await dialog.getByText(/写出买家在意的细节 · meihao-topic/).waitFor()
       await dialog.getByText('独立工作空间').click()
-      await dialog.getByText('专属 · 让双方都愿意开口').click()
-      await dialog.locator('.guide').filter({ hasText: '谁先知道新号' }).waitFor()
+      await dialog.getByText('专属 · 写出买家在意的细节').click()
+      await dialog.locator('.guide').filter({ hasText: '升级时舍不得的东西' }).waitFor()
       await shot('agent-skill')
       await page.keyboard.press('Escape')
     }
     if (n === 1 && (await page.locator('.timeline').count())) {
       await page.locator('.event').first().waitFor()
+      await page.getByText(/累计输入 .* · 输出/).click()
+      await page.getByText('未缓存输入', { exact: true }).waitFor()
+      await page.getByText(/业务工具 .* 次 · 返回/).click()
+      await page.getByText('空检索次数', { exact: true }).waitFor()
+      await shot('run-metrics')
       const [file] = await Promise.all([page.waitForEvent('download'), page.getByText('导出报告').click()])
       assert(file.suggestedFilename().endsWith('.json'))
     }
-    if (n === 2 && (await page.locator('.entry').count())) {
+    if (n === 2 && creativeCount) {
+      const filter = page.getByLabel('筛选数字员工')
+      assert.equal(await filter.locator('option').count(), 10)
+      await page.locator('.entry').first().waitFor()
+      assert.equal(await page.locator('.entry').count(), Math.min(creativeCount, pageSize))
+      if (creativeCount > pageSize) {
+        await page.getByRole('button', { name: '下一页' }).click()
+        await page.getByText(/第 2 \/ /).waitFor()
+        assert.equal(await page.locator('.entry').count(), Math.min(pageSize, creativeCount - pageSize))
+      }
+      await filter.selectOption(creatives[0].agentId)
+      await page.getByText(/匹配 \d+ 条/).waitFor()
+      await page.locator('.entry').first().waitFor()
+      assert(
+        (await page.locator('.entry .row').allTextContents()).every((x) => x.includes(creatives[0].agentId)),
+      )
+      const [exported] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: '导出创意', exact: true }).click(),
+      ])
+      assert(exported.suggestedFilename().endsWith('.json'))
+      await filter.selectOption('')
       await page.locator('.entry').first().click()
       await page.getByText('复制文案').waitFor()
+      assert.equal(await page.locator('.creative details[open]').count(), 0)
+      await page.getByText('营销策划与制作建议').click()
+      await page.getByText('策划与制作', { exact: true }).waitFor()
+      assert.equal(await page.locator('.creative details[open]').count(), 1)
+      // Capture the exact payload without touching the user's clipboard.
+      await page.evaluate(() => {
+        let text = ''
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            async writeText(value: string) {
+              text = value
+            },
+            async readText() {
+              return text
+            },
+          },
+        })
+      })
+      const headline = await page.locator('.creative h3').textContent()
+      const body = await page.locator('.creative .body').textContent()
+      await page.getByRole('button', { name: '复制文案' }).click()
+      await page.getByText('已复制', { exact: true }).waitFor()
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), headline + '\n\n' + body)
       await page.keyboard.press('Escape')
     }
     if (n === 4) {
@@ -88,6 +142,7 @@ try {
     await form.getByLabel('数字员工').waitFor()
     assert.equal(await form.getByLabel('数字员工').inputValue(), id)
     assert.equal(await form.getByLabel('任务要求').inputValue(), goalFor(id))
+    await form.getByText(/只复制标题和正文/).waitFor()
     assert(await form.getByRole('button', { name: '开始运行' }).isEnabled(), id)
     const web = form.getByLabel('联网策略')
     assert.equal(await web.inputValue(), 'live', id)
@@ -105,6 +160,11 @@ try {
     if (n === 9) {
       await form.getByText('未指定原作，仅执行本地检查').waitFor()
       const originals = form.getByLabel('已实际使用的原作')
+      if (creativeCount)
+        await page.waitForFunction(
+          (n) => document.querySelectorAll('.role-input select:first-of-type option').length >= n + 1,
+          creativeCount,
+        )
       if ((await originals.locator('option').count()) > 1) {
         await originals.selectOption({ index: 1 })
         await form.getByLabel('最近使用日期').fill(beijingDate())
@@ -151,7 +211,7 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log(
-    'Browser checks passed · 9 role launch forms, role defaults, search consent, reuse, preview, export, 3 viewports',
+    'Browser checks passed · 9 role launch forms, consent, reuse, paginated library, article details, metrics, export, 3 viewports',
   )
 } finally {
   await browser.close()

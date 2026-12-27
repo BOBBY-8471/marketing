@@ -3,6 +3,17 @@ import { creative, type Agent, type Task } from '../../../shared/schema'
 const id = z.string().min(1).max(120)
 const keyword = z.string().max(120)
 const query = z.strictObject({ keyword, limit: z.number().int().min(1).max(20).optional() })
+const historyQuery = z.strictObject({
+  keyword: keyword.default(''),
+  limit: z.number().int().min(1).max(5).optional(),
+})
+const candidate = z.string().trim().min(2).max(3400)
+const similarityQuery = z
+  .strictObject({
+    text: candidate.optional(),
+    texts: z.array(candidate).min(1).max(5).optional(),
+  })
+  .refine((x) => !!x.text !== !!x.texts, '请传入 text 或 texts 其中之一')
 const detail = z.strictObject({ id })
 const data = z.record(z.string(), z.unknown())
 const rows = z.array(data)
@@ -26,7 +37,7 @@ export const tools: Record<string, ReturnType<typeof define>> = {
   ),
   read_workspace: define(
     '工作资料',
-    '读取任务资料清单中指定的岗位说明、技能、知识或参考文件。path 必须与清单一致。',
+    '读取本轮资料清单中的技能、知识或参考文件。岗位说明已提供。path 必须与清单一致。',
     '工作空间',
     z.strictObject({ path: z.string().min(1).max(300) }),
     z.strictObject({ content: z.string() }),
@@ -34,18 +45,18 @@ export const tools: Record<string, ReturnType<typeof define>> = {
   ),
   search_creatives: define(
     '历史创意检索',
-    '按关键词查找历史创意。keyword 为空字符串时查最近记录，limit 可选 1 至 20。',
+    '仅查本岗位摘要，keyword 为空时取最近记录，limit 为 1 至 5，默认 5。启动时已给近期摘要，按需补查。',
     '创意库',
-    query,
+    historyQuery,
     rows,
     true,
   ),
   get_creative: define('创意详情', '通过创意 ID 获取详情。', '创意库', detail, data, true),
   find_similar_creatives: define(
     '相似创意',
-    '根据标题与正文的双字重合度查询近似创意。',
+    '跨岗位比较标题、正文和机制的双字重合度。传 text 单查，或用 texts 一次查 1 至 5 个候选，每个最多返回 3 条摘要。批量结果中 candidate 从 1 起，未命中不返回。相似机制只提示。',
     '创意库',
-    z.strictObject({ text: z.string().min(2).max(3400) }),
+    similarityQuery,
     rows,
     true,
   ),
