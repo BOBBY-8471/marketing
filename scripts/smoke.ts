@@ -1,6 +1,7 @@
 import { Store } from '../backend/src/database/db'
 import { Manager } from '../backend/src/runtime/manager'
 import { active, firstTask } from '../shared/schema'
+import { defaultAudience } from '../shared/roleTasks'
 import { setTimeout as delay } from 'node:timers/promises'
 const db = new Store(),
   app = new Manager(db)
@@ -9,7 +10,7 @@ try {
   const run = app.create({
     agentId: 'A01',
     goal: firstTask,
-    audience: '中高端手机靓号终端消费者',
+    audience: defaultAudience,
     count: 3,
     history: true,
     sample: true,

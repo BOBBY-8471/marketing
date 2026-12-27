@@ -2,10 +2,10 @@
   "id": "A09",
   "name": "创意再开发 Agent",
   "department": "creative",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "enabled": true,
   "implementationStatus": "pilot",
-  "description": "核对一条已使用原作的版本与凭据，改变读者的动作或发现，写成能独立阅读的新文案。",
+  "description": "核对已使用原作，从新受众或未解决的需求中发展出新的选号理由与体验。",
   "runtime": {
     "harness": "codex",
     "model": null,

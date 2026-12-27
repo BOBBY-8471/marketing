@@ -2,10 +2,10 @@
   "id": "A08",
   "name": "商业营销 Agent",
   "department": "creative",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "enabled": true,
   "implementationStatus": "pilot",
-  "description": "从印包装、换名片或新店开业切入，讲清谁来选号、谁接来电、换号有何代价。",
+  "description": "研究经营者的个人品牌、长期偏好与升级意愿，讲清值得投入的具体品质，给出自然的跟进问法。",
   "runtime": {
     "harness": "codex",
     "model": null,

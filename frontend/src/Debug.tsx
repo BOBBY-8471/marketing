@@ -11,7 +11,7 @@ import {
   type Run,
   type EventLine,
 } from '../../shared/schema'
-import { goalFor, beijingDate, daysSince } from '../../shared/roleTasks'
+import { defaultAudience, goalFor, beijingDate, daysSince } from '../../shared/roleTasks'
 import {
   useApp,
   request,
@@ -353,7 +353,7 @@ function Config({ initial, submit, busy }: { initial: string; submit: (t: Task) 
     agentId: initial,
     goal: goalFor(initial),
     count: 3,
-    audience: '中高端手机靓号终端消费者',
+    audience: defaultAudience,
     purpose: '',
     direction: '',
     extra: '',

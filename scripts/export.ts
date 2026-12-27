@@ -22,6 +22,7 @@ try {
       '- ' + c.brief.concept,
       '- ' + c.brief.plan,
       '- ' + c.brief.action,
+      ...(c.brief.match ? ['- ' + (c.logic ? '选号需求与跟进　' : '商品匹配　') + c.brief.match] : []),
       '- ' + c.brief.assumption,
       '- ' + c.brief.difference,
       '',

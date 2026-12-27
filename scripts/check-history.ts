@@ -22,12 +22,18 @@ function sample(i: number): Creative {
     audience: ['测试'],
     marketingPurpose: ['选号参考'],
     mechanism: '对照示意尾号的停顿和分组，观察听觉与视觉偏好的差异。编号' + i,
+    logic: {
+      motive: '挑选长期使用的号码',
+      conflict: '读起来和写出来哪种更合心意',
+      turningPoint: '对照分组的视觉节奏',
+      outcome: '说出喜欢的组合' + i,
+    },
     brief: {
       concept: '测试',
       plan: '标位次',
       action: '试读',
       assumption: '示意',
-      match: '',
+      match: '确认喜欢的排列',
       difference: '测试',
     },
     productDependency: '无需商品',
@@ -77,6 +83,9 @@ try {
     assert.equal(matches[0].agentId, 'A02')
     assert.equal(matches[0].matchedOn, 'mechanism')
     assert.equal(similarHistory(db, '山涧落叶').length, 0)
+    const structural = similarHistory(db, '换一份文本', [], candidate.logic)
+    assert.equal(structural[0].matchedOn, 'logic')
+    assert.equal(structural.length, 3)
     const matched = performance.now()
     assert(duplicate(db, { ...candidate, title: '另一条手机尾号标题' }, []))
     assert(duplicate(db, { ...candidate, title: '另一个手机尾号', body: candidate.body + '重读' }, []))

@@ -2,10 +2,10 @@
   "id": "A07",
   "name": "数字文化 Agent",
   "department": "creative",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "enabled": true,
   "implementationStatus": "pilot",
-  "description": "把数字规律、地方读法或个人纪念写成选号理由，分清可核事实与个人联想。",
+  "description": "探究文化语境、排列审美与收藏偏好怎样影响选号，区分事实与个人理解。",
   "runtime": {
     "harness": "codex",
     "model": null,

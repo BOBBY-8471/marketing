@@ -12,6 +12,7 @@ import { join, resolve, dirname } from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
 import { pageSize, type Run, type Entry, type CreativePage, type Original } from '../../../shared/schema'
 import { migrateHistory } from './history'
+import { migrateLogic } from './logic'
 export const now = () => new Date().toISOString()
 export const uid = (kind: string) => kind + '_' + randomUUID()
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 12)
@@ -73,6 +74,7 @@ INSERT INTO settings VALUES('concurrency','1');
    ALTER TABLE tool_calls ADD COLUMN history_rows INTEGER;
    CREATE INDEX tool_call_run ON tool_calls(run_id);`,
   migrateHistory,
+  migrateLogic,
 ]
 const currentVersion = `(SELECT max(v.version) FROM creative_versions v
   WHERE v.creative_id=c.id AND v.payload=c.payload) AS version`

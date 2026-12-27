@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import { ZodError } from 'zod'
-import { creative, type Run } from '../../../shared/schema'
+import { creative, type CreativeLogic, type Run } from '../../../shared/schema'
 import { Store, json, mask, safe, uid, now, read, save } from '../database/db'
+import { sameLogic } from '../database/logic'
 import {
   duplicate,
   indexCreative,
@@ -72,6 +73,8 @@ export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
       )
         throw Error('brief.assumption 和正文应说明金额是假设预算')
       if (duplicate(db, c, samples)) throw Error('title/body 与已收录内容重复，请更换切入点')
+      if (sameLogic(db, c.logic))
+        throw Error('logic 动机、取舍、转折和结论均与已收录内容重复，请重新构思，不能只换道具或措辞')
       if (db.run(r.id).amount >= r.input.count) throw Error('已达本轮条数，结束即可')
       id = uid('creative')
       db.tx(() => {
@@ -115,10 +118,14 @@ export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
       }
       case 'get_company_profile': {
         const p = db.profile(r.profile)
-        if (a.section && !Object.hasOwn(p.docs, a.section))
+        const keys: string[] = a.sections ?? (a.section ? [a.section] : [])
+        if (keys.some((key) => !Object.hasOwn(p.docs, key)))
           throw Error('可用章节 ' + Object.keys(p.docs).join('、'))
-        emit('source.read', '企业资料 v' + p.version + ' · ' + (a.section || '全部章节'))
-        return { version: p.version, docs: a.section ? { [a.section]: p.docs[a.section] } : p.docs }
+        emit('source.read', '企业资料 v' + p.version + ' · ' + (keys.join('、') || '全部章节'))
+        return {
+          version: p.version,
+          docs: keys.length ? Object.fromEntries(keys.map((key) => [key, p.docs[key]])) : p.docs,
+        }
       }
       case 'get_used_creatives':
         return used && (used.creativeId + used.title + used.body + used.evidence).includes(a.keyword)
@@ -131,12 +138,14 @@ export function gateway(db: Store, r: Run, w: Workspace, emit: Emit) {
         if (!item) throw Error('未找到创意')
         return item
       }
-      case 'find_similar_creatives':
-        return a.texts
-          ? a.texts.flatMap((text: string, i: number) =>
-              similarHistory(db, text, samples).map((hit) => ({ candidate: i + 1, ...hit })),
-            )
-          : similarHistory(db, a.text, samples)
+      case 'find_similar_creatives': {
+        if (a.text) return similarHistory(db, a.text, samples)
+        const candidates: { text: string; logic?: CreativeLogic }[] =
+          a.candidates ?? a.texts.map((text: string) => ({ text }))
+        return candidates.flatMap(({ text, logic }, i) =>
+          similarHistory(db, text, samples, logic).map((hit) => ({ candidate: i + 1, ...hit })),
+        )
+      }
       default:
         throw Error('工具未接入')
     }

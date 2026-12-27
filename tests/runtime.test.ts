@@ -21,12 +21,18 @@ const draft = {
   audience: ['终端消费者'],
   marketingPurpose: ['需求'],
   mechanism: '比较选择',
+  logic: {
+    motive: '换一个长期使用的靓号',
+    conflict: '新号码与老号码熟悉感的取舍',
+    turningPoint: '重新审视选第一个号码的理由',
+    outcome: '确认值得保留的特点',
+  },
   brief: {
     concept: '选择',
     plan: '计划',
     action: '参与',
     assumption: '假设',
-    match: '',
+    match: '原来的号码有哪些地方是你还想保留的？',
     difference: '新场景',
   },
   productDependency: '无需商品',
@@ -35,7 +41,12 @@ const draft = {
   parentCreativeIds: [],
   selfReview: { strengths: ['有取舍'], weaknesses: [], risks: [] },
 }
-const next = { ...draft, title: '选手机靓号，什么节奏读得更顺？', body: '回文和重复两种风格，你会怎么选？' }
+const next = {
+  ...draft,
+  logic: { ...draft.logic, outcome: '辨认出最喜欢的重复结构' },
+  title: '选手机靓号，什么节奏读得更顺？',
+  body: '回文和重复两种风格，你会怎么选？',
+}
 test('标题可以陈述、提问或写手机尾号，只有四连号或裸尾号不通过', () => {
   for (const title of [
     '手机号的四连号，读起来有节奏',
@@ -85,7 +96,7 @@ test('动态岗位、技能冲突、缺失和停用，配置不影响其他岗�
   const { m, db, root } = await setup()
   assert.equal(m.snapshot().roles.length, 9)
   const review = m.registry.skills.find((s) => s.id === 'common-creative-review')!
-  assert.equal(review.version, '1.2.0')
+  assert.equal(review.version, '1.3.1')
   assert.equal(m.snapshot().tools.filter((t) => t.available).length, 7)
   assert.equal(m.snapshot().roles.filter((r) => r.status === '可运行').length, 9)
   const a = m.registry.get('A01').config
@@ -128,28 +139,28 @@ const specialty = {
 }
 const skillPath = (name: string) => '.agents/skills/' + name + '/SKILL.md'
 
-test('九岗的示例标题和正文可单独提交，制作提示另列', async () => {
+test('九岗按业务目标自主选题，技能教授方法，验收材料不作为示范', async () => {
   const { db, m } = await setup()
   try {
     for (const [agentId, name] of Object.entries(specialty)) {
       const role = m.registry.get(agentId)
       const skill = m.registry.selected(role.config).find((s) => s.name === name)!
       assert.match(goalFor(agentId), /营销文案/, agentId)
-      const examples = skill.content
-        .replaceAll('\r\n', '\n')
-        .split(/^## /m)
-        .filter((s) => /^\*\*/m.test(s))
-      assert(examples.length > 0, agentId)
-      for (const example of examples) {
-        const match = example.match(/^\*\*(.+)\*\*\n\n([\s\S]+?)\n\n((?:内部策划|制作说明).+)/m)
-        assert(match, agentId + ' 示例需分开对外文案和制作说明')
-        const [, title, body, plan] = match
-        const parsed = creative.parse({ ...draft, agentId, title, body, brief: { ...draft.brief, plan } })
-        assert.equal(parsed.title, title)
-        assert.equal(parsed.body, body)
-        assert.doesNotMatch(body, /brief\.|内部策划|制作说明|营销目的|自检结果/)
-      }
+      assert.equal(role.config.version, '0.4.0')
+      assert.equal(skill.version, ['A01', 'A08'].includes(agentId) ? '1.3.1' : '1.3.0')
+      assert(goalFor(agentId).length < 110)
+      assert.doesNotMatch(goalFor(agentId), /名片|包装|键盘|回拨|找不同|听写|分组/)
+      assert.match(skill.content, /^## /m)
+      assert.doesNotMatch(skill.content, /^\*\*.+\*\*$|正面示例|离线示例|27188888|66688888/m)
+      assert.match(read(join(db.root, 'workspace/agents', role.dir, 'tests/acceptance.md')), /岗位验收/)
     }
+    assert.match(
+      m.registry.selected(m.registry.get('A01').config).find((s) => s.name === 'creative-review')!.content,
+      /普通手机号/,
+    )
+    assert(!creative.safeParse({ ...draft, logic: undefined }).success)
+    assert(!creative.safeParse({ ...draft, logic: { ...draft.logic, conflict: '——' } }).success)
+    assert(!creative.safeParse({ ...draft, brief: { ...draft.brief, match: ' ' } }).success)
   } finally {
     db.close()
   }
@@ -161,6 +172,8 @@ test('明显的制作标签和未填占位符退回草稿，正文正常谈及�
       { title: '挑手机尾号【待填写标题】' },
       { body: '看这组示意尾号。\n制作建议：放大最后两位' },
       { body: '**营销目的**: 激发兴趣' },
+      { body: '新稿试读。\n销售跟进：询问预算' },
+      { body: '新稿试读。\nlogic.outcome: 对应取舍' },
       { body: '你喜欢这组尾号吗？[此处插入示意号码]' },
     ]) {
       const result = job.invoke('submit_creative', { ...draft, ...invalid })
@@ -172,13 +185,21 @@ test('明显的制作标签和未填占位符退回草稿，正文正常谈及�
       ['制作名片时，手机尾号怎么排？', '把示意尾号放进名片样稿，拿远一点看看。'],
       ['找找手机尾号里多出的数字', '示意尾号 6688 和 66888，哪组多了一个 8？'],
     ])
-      assert(job.invoke('submit_creative', { ...draft, title, body, brief }).success)
+      assert(
+        job.invoke('submit_creative', {
+          ...draft,
+          title,
+          body,
+          brief,
+          logic: { ...draft.logic, outcome: title },
+        }).success,
+      )
   })
   try {
     const done = await end(m.create(base).id)
     assert.equal(done.run.status, 'Completed', done.run.reason ?? '')
     assert.equal(done.creatives.length, 2)
-    assert.equal(done.drafts.filter((d) => d.error.includes('补全给消费者看的营销文案')).length, 4)
+    assert.equal(done.drafts.filter((d) => d.error.includes('补全给消费者看的营销文案')).length, 6)
   } finally {
     db.close()
   }
@@ -250,6 +271,7 @@ test('九岗按正式模板独立运行，各自读取授权技能并提交，�
       ...draft,
       agentId,
       title: '手机号测试稿 ' + agentId,
+      logic: { ...draft.logic, outcome: '模拟判断' + agentId },
       body: bodies[Number(agentId.slice(1)) - 1],
       sourceRefs: ['https://example.org/' + agentId],
       parentCreativeIds: reuse ? [reuse.creativeId] : [],
@@ -404,6 +426,13 @@ test('企业资料版本冻结、并发修改拒绝、敏感数据拦截、隔�
       job.invoke('search_products', { keyword: '' }),
       job.invoke('read_workspace', { path: '.agents/skills/creative-review/SKILL.md' }),
       job.invoke('get_company_profile', {}),
+      job.invoke('get_company_profile', { sections: ['company-profile.md', 'customer-profile.md'] }),
+      job.invoke('get_company_profile', { sections: ['customer-profile.md', '__proto__'] }),
+      job.invoke('get_company_profile', {
+        sections: ['customer-profile.md'],
+        section: 'customer-profile.md',
+      }),
+      job.invoke('get_company_profile', { section: 'company-profile.md' }),
     )
   })
   const docs = db.profile().docs
@@ -419,9 +448,16 @@ test('企业资料版本冻结、并发修改拒绝、敏感数据拦截、隔�
   assert(!existsSync(join(r.workdir, 'backend')))
   assert.deepEqual(
     calls.map((x) => x.success),
-    [false, false, false, true, true],
+    [false, false, false, true, true, true, false, false, true],
   )
   assert.equal(calls[4].data.version, 1)
+  assert.equal(Object.keys(calls[4].data.docs).length, 6)
+  assert.equal(calls[5].data.version, 1)
+  assert.deepEqual(calls[5].data.docs, {
+    'company-profile.md': docs['company-profile.md'],
+    'customer-profile.md': docs['customer-profile.md'],
+  })
+  assert.deepEqual(calls[8].data.docs, { 'company-profile.md': docs['company-profile.md'] })
   assert.equal(db.profileSave(docs, 2).version, 3)
   assert.equal(db.profile().docs['business-model.md'], docs['business-model.md'])
   db.close()
@@ -476,6 +512,7 @@ test('本岗摘要、跨岗批量比对、按 ID 读取和禁止历史时的全�
     title: '印包装前先选好手机尾号',
     body: '新店的包装明天就要付印。请先拿一张纸样，确认老客户回拨的时候由哪家分店负责接听，再决定把哪个联系方式印到箱子上。',
     mechanism: '从包装重印的时点看长期回拨成本',
+    logic: { ...draft.logic, outcome: '确认长期回拨问题' },
   }
   let originalId = ''
   const { m, db, end } = await setup(async (j) => {
@@ -564,6 +601,80 @@ test('本岗摘要、跨岗批量比对、按 ID 读取和禁止历史时的全�
     db.close()
   }
 })
+test('跨岗逻辑检索忽略道具，不拒绝只共享动机的作品，未授权时不回显历史', async () => {
+  const logic = {
+    motive: '更换长期使用的号码',
+    conflict: '偏爱新号码又担心失去熟客',
+    turningPoint: '客人凭旧物找到联系方式',
+    outcome: '决定保留原号',
+    prop: '缝了旧电话的外套',
+  }
+  let originalId = ''
+  const { db, m, end } = await setup(async (job) => {
+    const agentId = job.run.agent_id
+    if (agentId === 'A03') {
+      const saved = job.invoke('submit_creative', { ...draft, agentId, logic })
+      assert(saved.success, json(saved.data))
+      originalId = (saved.data as { id: string }).id
+      return
+    }
+    const c = { ...next, agentId, logic: { ...logic, prop: '修理记录', outcome: '决定保留原号！' } }
+    const query = { candidates: [{ text: '另一种靓号', logic: c.logic }] }
+    if (!job.run.input.history) {
+      assert(!job.invoke('find_similar_creatives', query).success)
+      const rejection = job.invoke('submit_creative', c)
+      assert(!rejection.success)
+      assert(!json(rejection.data).includes(originalId))
+      assert(!json(rejection.data).includes(logic.prop))
+      return
+    }
+    const changed = {
+      ...c.logic,
+      conflict: '审美偏好与预算',
+      turningPoint: '对比尾部之外的整组结构',
+      outcome: '锁定一组前后呼应的备选',
+    }
+    const batch = job.invoke('find_similar_creatives', {
+      candidates: [
+        { text: '其他灵感', logic: changed },
+        ...query.candidates,
+        { text: '使用另一种呈现', logic: { ...c.logic, conflict: '犹豫要不要花钱' } },
+      ],
+    })
+    assert(batch.success, json(batch.data))
+    const hits = batch.data as any[]
+    assert.deepEqual(
+      hits.map((h) => [h.candidate, h.id, h.matchedOn]),
+      [
+        [2, originalId, 'logic'],
+        [3, originalId, 'logic'],
+      ],
+    )
+    assert.equal(hits[0].matchedAxes.length, 4)
+    assert.equal(hits[1].matchedAxes.length, 3)
+    assert(!json(hits).includes(logic.prop))
+    assert(!job.invoke('find_similar_creatives', { ...query, text: '冲突参数' }).success)
+    assert(!job.invoke('find_similar_creatives', { candidates: Array(6).fill(query.candidates[0]) }).success)
+    assert(!job.invoke('submit_creative', c).success)
+    assert(job.invoke('submit_creative', { ...c, logic: changed }).success)
+  })
+  try {
+    for (const [agentId, history] of [
+      ['A03', true],
+      ['A01', false],
+      ['A08', true],
+    ] as const) {
+      const result = await end(m.create({ ...base, agentId, history, count: 1 }).id)
+      assert.equal(result.run.status, history ? 'Completed' : 'Failed', result.run.reason ?? '')
+      if (agentId !== 'A03') assert.match(result.drafts.find((d) => d.error)!.error, /logic.*重复/)
+    }
+    assert.equal(db.get('SELECT count(*) n FROM creative_logic').n, 2)
+    assert.deepEqual(db.entry(originalId)?.logic, logic)
+  } finally {
+    db.close()
+  }
+})
+
 test('工具统计按本次运行计算，区分缓存、用量区间、空检索、错误和历史缺失', async () => {
   let bytes = 0
   const { m, db, end } = await setup(async (j) => {
@@ -651,7 +762,7 @@ test('单服务保护、迁移、意外退出恢复与历史保留', async () =>
   const next = new Manager(other, h)
   assert.equal(next.detail(r.id).run.status, 'Interrupted')
   assert.equal(next.snapshot().runs.length, 1)
-  assert.equal(other.get('PRAGMA user_version').user_version, 4)
+  assert.equal(other.get('PRAGMA user_version').user_version, 5)
   other.close()
 })
 test('旧库迁移为原作回填索引，双字相似度保持 0.86 分界，摘要有界', () => {
@@ -667,7 +778,13 @@ test('旧库迁移为原作回填索引，双字相似度保持 0.86 分界，�
   const glyphs = (start: number, len: number) =>
     Array.from({ length: len }, (_, i) => String.fromCodePoint(start + i)).join('')
   const body = glyphs(0x4e00, 51)
-  const original = { ...draft, body, creativeType: '类型'.repeat(80), mechanism: '机制'.repeat(400) }
+  const original = {
+    ...draft,
+    logic: undefined,
+    body,
+    creativeType: '类型'.repeat(80),
+    mechanism: '机制'.repeat(400),
+  }
   for (let i = 0; i < 7; i++) {
     const item = i ? { ...original, title: '手机尾号' + i, body: glyphs(0x5000 + i * 100, 51) } : original
     old
@@ -677,6 +794,26 @@ test('旧库迁移为原作回填索引，双字相似度保持 0.86 分界，�
       .prepare('INSERT INTO creative_versions(creative_id,version,payload) VALUES(?,?,?)')
       .run('old' + i, 1, json(item))
   }
+  const suit = {
+    ...original,
+    agentId: 'A03',
+    title: '老周准备停用的手机号，还缝在十年前的西装里',
+    body: '老客户从旧衣里翻到那串电话，裁缝划掉了月底停旧号的计划。',
+    mechanism: '熟客翻出留在衣物上的联系方式。',
+  }
+  old
+    .prepare('INSERT INTO creatives(id,payload,title_key,body_key) VALUES(?,?,?,?)')
+    .run('suit', json(suit), key(suit.title), key(suit.body))
+  const pair = {
+    ...original,
+    agentId: 'A02',
+    title: '挑一对手机尾号时两个人都喜欢同一串',
+    body: '别急着分给谁，先各自写下愿意使用的那一个，看能不能找到双方都满意的组合。',
+    mechanism: '把偏好分开比较',
+  }
+  old
+    .prepare('INSERT INTO creatives(id,payload,title_key,body_key) VALUES(?,?,?,?)')
+    .run('pair', json(pair), key(pair.title), key(pair.body))
   old.close()
   const db = new Store(resolve('.'), home)
   try {
@@ -689,6 +826,17 @@ test('旧库迁移为原作回填索引，双字相似度保持 0.86 分界，�
     assert.equal(db.entry('old0')?.version, 1)
     assert.equal(db.entry('old0')?.body, body)
     assert.equal(db.get('SELECT count(*) n FROM creative_versions').n, 7)
+    assert.equal(db.get('SELECT count(*) n FROM creative_logic').n, 9)
+    assert.equal(db.entry('suit')?.logic, undefined)
+    const piano = '藏在琴凳里的手机号，他不换了。调律师正要换号，一位新琴主打来电话，琴凳里面贴着调音卡。'
+    assert([suit.title, suit.body, suit.mechanism].every((t) => similarity(t, piano) < 0.22))
+    const hits = similarHistory(db, piano)
+    assert.equal(hits[0].id, 'suit')
+    assert.equal(hits[0].matchedOn, 'signals')
+    const partner = '合伙人配两个号码，都偏爱相同的数字，谁也不愿对方将就。'
+    assert.equal(similarHistory(db, partner)[0].id, 'pair')
+    assert(!similarHistory(db, '合伙人一起给工作室选一个号码').some((hit) => hit.id === 'pair'))
+    assert.deepEqual(similarHistory(db, '现在打算换号'), [])
     for (const common of [42, 43, 44]) {
       const changed = body.slice(0, common + 1) + glyphs(0x6000, 50 - common)
       const score = similarity(body, changed)
@@ -708,6 +856,7 @@ test('人工创意库按岗分页，完整导出与原作选择均不受首页�
         ...draft,
         agentId: j.run.agent_id,
         title: '手机号测试' + i,
+        logic: { ...draft.logic, outcome: '合成判断' + i },
         body: String.fromCodePoint(0x4e00 + i).repeat(160) + '可检索的末段',
       }
       i++

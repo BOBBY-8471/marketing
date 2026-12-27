@@ -2,8 +2,8 @@
   "id": "A02",
   "name": "互动营销 Agent",
   "department": "creative",
-  "description": "用手机尾号找不同、选排法或试报号，让读者一眼就能玩，答案和揭晓方法另存。",
-  "version": "0.3.0",
+  "description": "让买家在轻松的互动里发现自己喜欢的靓号特点，说出选择理由。",
+  "version": "0.4.0",
   "enabled": true,
   "implementationStatus": "pilot",
   "runtime": {

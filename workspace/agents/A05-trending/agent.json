@@ -2,10 +2,10 @@
   "id": "A05",
   "name": "热点营销 Agent",
   "department": "creative",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "enabled": true,
   "implementationStatus": "pilot",
-  "description": "先核实近期公开事件和后续进展，再写出对今天挑手机号的人有用的判断。",
+  "description": "核实近期公开事件的最新进展，解释哪些新信息会影响买家的选择。",
   "runtime": {
     "harness": "codex",
     "model": null,

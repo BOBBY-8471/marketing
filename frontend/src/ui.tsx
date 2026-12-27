@@ -266,7 +266,7 @@ export function Creative({ c }: { c: Entry }) {
             策划与制作: c.brief.plan,
             读者反应: c.brief.action,
             商品依赖: c.productDependency,
-            商品匹配: c.brief.match,
+            [c.logic ? '选号需求与跟进' : '商品匹配']: c.brief.match,
           }}
         />
       </details>
@@ -276,6 +276,13 @@ export function Creative({ c }: { c: Entry }) {
           items={{
             创作来源: c.sourceType,
             创作假设: c.brief.assumption,
+            ...(c.logic && {
+              消费动机: c.logic.motive,
+              核心取舍: c.logic.conflict,
+              转折或发现: c.logic.turningPoint,
+              最终启发: c.logic.outcome,
+              ...(c.logic.prop && { 表现道具: c.logic.prop }),
+            }),
             实质差异: c.brief.difference,
             亮点: c.selfReview.strengths,
             局限: c.selfReview.weaknesses,

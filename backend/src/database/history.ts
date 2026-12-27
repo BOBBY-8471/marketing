@@ -1,16 +1,8 @@
-import type { Creative } from '../../../shared/schema'
+import type { Creative, CreativeLogic } from '../../../shared/schema'
 import type { Store } from './db'
-
-export const key = (s: string) =>
-  s
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\p{P}\p{S}]/gu, '')
-
-function pairs(s: string) {
-  const chars = [...key(s)]
-  return new Set(chars.slice(1).map((c, i) => chars[i] + c))
-}
+import { indexLogic, logicHits } from './logic'
+import { key, pairs } from './historyText'
+export { key } from './historyText'
 
 export function similarity(a: string, b: string) {
   const x = pairs(a),
@@ -38,11 +30,15 @@ export function migrateHistory(db: Store) {
     ) WITHOUT ROWID;
   `)
   for (const row of db.db.prepare('SELECT id,payload FROM creatives ORDER BY rowid').iterate())
-    indexCreative(db, String(row.id), JSON.parse(String(row.payload)))
+    indexText(db, String(row.id), JSON.parse(String(row.payload)))
 }
 
 // Called in the same transaction as the version and the current creative.
 export function indexCreative(db: Store, id: string, c: Creative) {
+  indexLogic(db, indexText(db, id, c), c)
+}
+
+function indexText(db: Store, id: string, c: Creative) {
   const sets = fields.map((f) => [...pairs(c[f])])
   const { lastInsertRowid } = db.exec(
     `INSERT INTO creative_search(id,agent_id,creative_type,mechanism,title_size,body_size,mechanism_size)
@@ -59,6 +55,7 @@ export function indexCreative(db: Store, id: string, c: Creative) {
     lastInsertRowid,
     JSON.stringify(sets),
   )
+  return lastInsertRowid
 }
 
 type Summary = { id: string; agentId: string; creativeType: string; mechanism: string }
@@ -104,9 +101,8 @@ export function taskHistory(db: Store, taskId: string, agentId: string) {
 }
 
 // Match on individual fields so a short mechanism isn't drowned out by a long body.
-export function similarHistory(db: Store, text: string, samples: Sample[] = []) {
+export function similarHistory(db: Store, text: string, samples: Sample[] = [], logic?: CreativeLogic) {
   const grams = [...pairs(text)]
-  if (!grams.length) return []
   const rows: (Summary & { field: number; score: number })[] = db.all(
     `WITH overlap AS (
        SELECT p.seq,p.field,count(*) hits
@@ -130,7 +126,7 @@ export function similarHistory(db: Store, text: string, samples: Sample[] = []) 
     const score = Math.max(...scores)
     if (score >= 0.22) rows.push({ ...sampleRow(s), field: scores.indexOf(score), score })
   }
-  return rows
+  const wording = rows
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
     .map(({ field, score, ...row }) => ({
@@ -138,6 +134,14 @@ export function similarHistory(db: Store, text: string, samples: Sample[] = []) 
       matchedOn: fields[field],
       score: Number(score.toFixed(3)),
     }))
+  const structural = logicHits(db, text, logic).map(({ logic, score, ...row }) => ({
+    ...compact(row),
+    ...(logic && { logic: logic.map((s) => shorten(s, 24)) }),
+    score: Number(score.toFixed(3)),
+  }))
+  // Keep verbatim hits, then make room for a different story told with different words.
+  const ranked = [...wording.filter((r) => r.score === 1), ...structural, ...wording]
+  return ranked.filter((r, i) => ranked.findIndex((x) => x.id === r.id) === i).slice(0, 3)
 }
 
 export function duplicate(db: Store, c: Source, samples: Sample[]) {

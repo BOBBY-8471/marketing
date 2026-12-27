@@ -2,10 +2,10 @@
   "id": "A04",
   "name": "视觉营销 Agent",
   "department": "creative",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "enabled": true,
   "implementationStatus": "pilot",
-  "description": "用分组和并排对照展示手机尾号的排列美感，标清制作时必须保留的数字和位次。",
+  "description": "呈现号码组合的整体美感，让买家一眼看出品质差别，交代制作时要保留的数字细节。",
   "runtime": {
     "harness": "codex",
     "model": null,

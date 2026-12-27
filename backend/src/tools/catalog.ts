@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { creative, type Agent, type Task } from '../../../shared/schema'
+import { creative, creativeLogic, type Agent, type Task } from '../../../shared/schema'
 const id = z.string().min(1).max(120)
 const keyword = z.string().max(120)
 const query = z.strictObject({ keyword, limit: z.number().int().min(1).max(20).optional() })
@@ -12,8 +12,23 @@ const similarityQuery = z
   .strictObject({
     text: candidate.optional(),
     texts: z.array(candidate).min(1).max(5).optional(),
+    candidates: z
+      .array(z.strictObject({ text: candidate, logic: creativeLogic }))
+      .min(1)
+      .max(5)
+      .optional(),
   })
-  .refine((x) => !!x.text !== !!x.texts, '请传入 text 或 texts 其中之一')
+  .refine(
+    (x) => [x.text, x.texts, x.candidates].filter(Boolean).length === 1,
+    '请传入 text、texts 或 candidates 其中之一',
+  )
+const section = z.string().trim().min(1).max(80)
+const profileQuery = z
+  .strictObject({
+    section: z.string().trim().max(80).optional(),
+    sections: z.array(section).min(1).max(6).optional(),
+  })
+  .refine((x) => x.section === undefined || !x.sections, 'section 与 sections 请择一传入')
 const detail = z.strictObject({ id })
 const data = z.record(z.string(), z.unknown())
 const rows = z.array(data)
@@ -29,9 +44,9 @@ const define = (
 export const tools: Record<string, ReturnType<typeof define>> = {
   get_company_profile: define(
     '企业资料',
-    '读取本轮企业资料快照。section 为空字符串时返回全部六份。',
+    '按需从本轮企业资料快照读取。sections 一次传 1 至 6 个文件名，不带 knowledge/。也可用 section 单查，空请求才读全部。',
     '企业',
-    z.strictObject({ section: z.string().max(80).optional() }),
+    profileQuery,
     data,
     true,
   ),
@@ -54,7 +69,7 @@ export const tools: Record<string, ReturnType<typeof define>> = {
   get_creative: define('创意详情', '通过创意 ID 获取详情。', '创意库', detail, data, true),
   find_similar_creatives: define(
     '相似创意',
-    '跨岗位比较标题、正文和机制的双字重合度。传 text 单查，或用 texts 一次查 1 至 5 个候选，每个最多返回 3 条摘要。批量结果中 candidate 从 1 起，未命中不返回。相似机制只提示。',
+    '跨岗查重。优先用 candidates 传 1 至 5 个候选的简短文案 text 和创意逻辑 logic。支持 text 单查或 texts 批量查文字。每项最多 3 条摘要，candidate 从 1 起。逻辑线索请自行判断，未命中不代表首创。',
     '创意库',
     similarityQuery,
     rows,

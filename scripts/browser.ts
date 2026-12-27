@@ -1,5 +1,5 @@
 import { chromium } from 'playwright'
-import { goalFor, beijingDate } from '../shared/roleTasks'
+import { defaultAudience, goalFor, beijingDate } from '../shared/roleTasks'
 import { pageSize } from '../shared/schema'
 import { mkdirSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
@@ -34,10 +34,10 @@ try {
       await page.getByRole('button', { name: '配置', exact: true }).first().click()
       await page.getByText('保存配置').waitFor()
       const dialog = page.getByRole('dialog')
-      await dialog.getByText(/写出买家在意的细节 · meihao-topic/).waitFor()
+      await dialog.getByText(/写出值得讨论的消费观点 · meihao-topic/).waitFor()
       await dialog.getByText('独立工作空间').click()
-      await dialog.getByText('专属 · 写出买家在意的细节').click()
-      await dialog.locator('.guide').filter({ hasText: '升级时舍不得的东西' }).waitFor()
+      await dialog.getByText('专属 · 写出值得讨论的消费观点').click()
+      await dialog.locator('.guide').filter({ hasText: '找出买家真正犹豫的地方' }).waitFor()
       await shot('agent-skill')
       await page.keyboard.press('Escape')
     }
@@ -143,6 +143,7 @@ try {
     assert.equal(await form.getByLabel('数字员工').inputValue(), id)
     assert.equal(await form.getByLabel('任务要求').inputValue(), goalFor(id))
     await form.getByText(/只复制标题和正文/).waitFor()
+    assert.equal(await form.getByLabel('目标客户').inputValue(), defaultAudience, id)
     assert(await form.getByRole('button', { name: '开始运行' }).isEnabled(), id)
     const web = form.getByLabel('联网策略')
     assert.equal(await web.inputValue(), 'live', id)
@@ -204,7 +205,7 @@ try {
       if (name === 'workspace/skills') {
         await page.getByLabel('按技能归属筛选').selectOption('A02')
         await page.getByText('预览 SKILL.md').click()
-        await page.locator('.guide').filter({ hasText: '068868' }).waitFor()
+        await page.locator('.guide').filter({ hasText: '先决定玩完能发现什么' }).waitFor()
       }
       await shot(width + '-' + name.replace('/', '-'))
     }

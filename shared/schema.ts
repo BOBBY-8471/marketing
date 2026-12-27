@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const firstTask =
-  '面向中高端手机靓号买家，写可直接给消费者看的营销文案。从已有靓号升级、长期使用、数字审美等动机中自主选题。可以写观察、观点或有价值的分歧，不必出选择题。标题点明手机号、手机尾号或靓号，只讲一个重点。正文给出具体发现或建议，策划另写购买动机、营销目的和制作建议。无需真实在售商品，不虚构成交或客户经历。阅读企业资料和本岗技能，按授权查重，每条自检后单独提交。'
+  '自主发掘中高端买家愿意讨论的手机靓号消费话题，写出让人重新考虑选择的观点。交付可直接发布的营销文案，标题、正文与内部策划分开。'
 export const labels: Record<string, string> = {
   Pending: '等待执行',
   Preparing: '准备中',
@@ -93,12 +93,26 @@ const list = z.array(short).max(12)
 // Only reject explicit production labels and unfinished placeholders. Keep prose and short games free-form.
 function readyToCopy(value: string) {
   return (
-    !/^[ \t]*(?:[-*#>]+\s*)?(?:内部策划|营销目的|制作建议|制作说明|图文方向|视频方向|销售切入点|自检结果|brief\.plan)\**[ \t]*[:：]/im.test(
+    !/^[ \t]*(?:[-*#>]+\s*)?(?:内部策划|营销目的|制作建议|制作说明|图文方向|视频方向|销售切入点|销售跟进|选号需求与跟进|自检结果|brief\.(?:plan|match|action|concept)|logic\.(?:motive|conflict|turningPoint|outcome))\**[ \t]*[:：]/im.test(
       value,
     ) && !/(?:\[|【|\{)\s*(?:待填写|待补充|此处插入|请填写|请替换)[^\]\n】}]{0,30}[\]】}]/.test(value)
   )
 }
 const copyIssue = '请补全给消费者看的营销文案，去掉占位符，将内部策划和制作说明移到 brief'
+const axis = z
+  .string()
+  .trim()
+  .min(2)
+  .max(60)
+  .refine((value) => /[\p{L}\p{N}].*[\p{L}\p{N}]/su.test(value), '请用短语说明实际内容')
+export const creativeLogic = z.strictObject({
+  motive: axis.describe('买家原本想要什么'),
+  conflict: axis.describe('真正的取舍、顾虑或偏好分歧'),
+  turningPoint: axis.describe('改变判断的依据或读者的新发现，略去人名、道具和具体数字'),
+  outcome: axis.describe('最后认同的选择理由或得到的启发'),
+  prop: z.string().trim().max(60).optional().describe('有具体道具或示意组合时另记，查重时忽略'),
+})
+export type CreativeLogic = z.infer<typeof creativeLogic>
 export const creative = z.strictObject({
   title: z
     .string()
@@ -123,13 +137,14 @@ export const creative = z.strictObject({
   creativeType: short,
   audience: list.min(1),
   marketingPurpose: list.min(1),
-  mechanism: mid,
+  mechanism: mid.describe('用短句说明怎样吸引读者，不复述标题'),
+  logic: creativeLogic,
   brief: z.strictObject({
-    concept: mid,
+    concept: mid.describe('哪类买家会被正文哪个细节打动，为何值得美号网发布'),
     plan: mid.describe('给制作人员的呈现顺序、核对结果和必须保留的细节'),
-    action: mid,
+    action: mid.describe('读完后可能改变的想法、能表达的偏好或下一步行动'),
     assumption: z.string().max(800),
-    match: z.string().max(800),
+    match: mid.describe('能顺势了解的选号需求、适配条件或一句自然的跟进问法'),
     difference: mid,
   }),
   productDependency: z.literal('无需商品'),
@@ -171,7 +186,14 @@ export type Meter = {
   quota?: number
 }
 export type EventLine = { seq: number; run_id: string; time: string; type: string; message: string }
-export type Entry = Creative & { id: string; run_id: string; created: string; version: number }
+// Historical payloads predate structured creative logic. Never rewrite their original versions.
+export type Entry = Omit<Creative, 'logic'> & {
+  logic?: CreativeLogic
+  id: string
+  run_id: string
+  created: string
+  version: number
+}
 export type CreativePreview = Pick<Entry, 'id' | 'agentId' | 'title' | 'body' | 'creativeType' | 'created'>
 export type Original = Pick<Entry, 'id' | 'title' | 'version' | 'created'>
 export const pageSize = 20
