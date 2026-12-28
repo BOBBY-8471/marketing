@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>美号网 · 营销案例评审台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#183b38;font:15px/1.75 "Microsoft YaHei",system-ui,sans-serif}header{background:#103b37;color:white;padding:22px 4%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1,h2,h3,p{margin:0}h1{font-size:21px;letter-spacing:1px}h2{font-size:24px}h3{font-size:19px;line-height:1.55;margin:7px 0}small,.muted{font-size:13px;color:#627670}header small{color:#aed5c6}button,select,input,textarea{font:inherit;color:inherit;border:1px solid #ccd9d3;background:#fff;padding:6px 12px;border-radius:7px;max-width:100%}button,select,summary{cursor:pointer}button{font-size:14px}header button{color:white;background:#ffffff0a;border-color:#ffffff55}button:hover,button.sel{background:#e1efe8;color:#174f44;border-color:#74a997}button.main,.active{background:#126653;color:white;border-color:#126653}button:disabled{opacity:.5;cursor:default}.wrap{max-width:1280px;margin:0 auto;padding:22px 3%}.nav,.row,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.nav button{padding:8px 17px}.nav{margin-bottom:15px}.push{margin-left:auto}.grid{display:grid;grid-template-columns:245px minmax(0,1fr);gap:22px}aside{background:white;border:1px solid #dde5df;border-radius:12px;padding:12px;align-self:start;max-height:88vh;position:sticky;top:12px;overflow:auto}aside button{width:100%;display:flex;align-items:center;text-align:left;gap:7px;border:0;padding:8px 10px;line-height:1.6}aside small{font-size:12px}.num{font:12px ui-monospace,monospace;color:#71847d}aside .sel{font-weight:bold}.box,article{border:1px solid #dfe5df;border-radius:12px;background:white;padding:19px 24px;margin-bottom:14px}.intro{background:#e4f0e9;border:0}.intro p{margin:4px 0}.tag{display:inline-block;background:#f4ecdc;color:#8b5f21;font-size:12px;padding:1px 8px;border-radius:5px}.green{background:#e4f2e9;color:#105847}.tab{margin:15px 0}.actions{margin-top:14px}.actions button{padding:4px 11px}.memo{min-width:125px;flex:1;padding:4px 9px;font-size:13px}.body{color:#344945;margin:10px 0}.why{border-left:3px solid #c59445;padding-left:12px;color:#73511c;font-size:14px;margin:12px 0}.bar{height:4px;background:#e8ebe7;margin:9px 0 12px;border-radius:4px}.bar div{background:#308368;height:4px;border-radius:4px}summary{font-size:13px;color:#397667}details p{font-size:14px;overflow-wrap:anywhere}textarea{width:100%;margin:12px 0;resize:vertical}#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:10px 23px;background:#142f2a;color:white;border-radius:7px;z-index:2}#search{flex:1;min-width:100px}#menu{display:none}footer{font-size:13px;color:#667873;margin:24px 0}.caps{font-size:12px;letter-spacing:2px;color:#42766b}.note{font-size:14px;color:#845921}.pair{margin-top:12px;border-top:1px solid #ddd;padding-top:14px}.short{padding:13px 21px}input[type=checkbox]{accent-color:#146652}#notice{color:#ffdc99}
+@media(max-width:810px){.grid{display:block}aside{display:none}#menu{display:block;width:100%;margin:12px 0}.box,article{padding:15px}.nav button{padding:6px 9px}.push{margin-left:0}.nav{gap:5px}h3{font-size:17px}.wrap{padding:14px 3%}h2{font-size:21px}.actions{gap:5px}}
+</style></head>
+<body>
+<header><div><h1>美号网　/　营销案例评审台</h1><small>内部试评　·　36 个方向　/　初选 360 条　/　48 篇含导读</small><div id="notice"></div></div><div class="row"><button id="save">导出评审记录</button><button id="read">导入记录</button><button id="bank">导出已认可案例</button><input id="upload" type="file" accept=".json" hidden></div></header>
+<div class="wrap"><nav class="nav" id="agents"></nav><div class="grid"><aside id="aside"></aside><main>
+<select id="menu" aria-label="二级分类"></select><div id="intro"></div><div class="row tab" id="tabs"></div>
+<div id="filter" class="row tab"><input id="search" type="search" placeholder="搜标题、导读或来源编号"><select id="range" aria-label="查找范围"><option value="cat">当前分类</option><option value="agent">当前 Agent</option><option value="all">全部 Agent</option></select><select id="status" aria-label="评审状态"><option value="">全部状态</option><option value="pending">待评审</option><option value="body">含导读</option><option value="title">仅认标题</option><option value="full">整篇通过</option><option value="reject">未选用</option></select></div>
+<div id="list"></div><footer>离线使用　·　记录保存在本浏览器内，请定期导出备份。认可用于创作参考，发布前仍需核实。情境演绎须标明，短数字仅示意局部结构，金额为假设。<br>本页 A03 指数字文化与审美，对应现行规划 A04。A02 沿用 2027 年日历。</footer>
+</main></div></div><div hidden id="toast" role="status"></div>
+<script>
+const D=/*DATA*/;
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const agents={A01:'话题与互动',A02:'节日与年度节点',A03:'数字文化与审美'}, cats=D.cats, raw=new Map(D.raw.map(x=>[x.id,x])), byId=new Map(D.pool.map(x=>[x.id,x])),key='mh-review-v1',pilots=['A01-11','A02-N30','A03-06'];
+let cur=pilots[0],view='pool',limit=20,timer,review={},more=false;
+const agent=()=>cur.slice(0,3),group=k=>D.pool.filter(x=>x.cat===k),state=x=>review[x.id]?.state||'pending',ok=x=>['title','full'].includes(state(x)),getCounts=g=>[g.filter(ok).length,g.filter(x=>state(x)==='full').length];
+function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2800)}
+function customId(x){return 'U'+x.cat+'_'+x.ref}
+function loadCustom(obj){
+ const additions=obj.additions||[];
+ if(!Array.isArray(additions))throw Error('追加稿格式错误');
+ const batch=new Map();
+ for(const x of additions){
+   if(!x||!raw.has(x.ref)||!cats[x.cat]?.focus||x.id!==customId(x)||batch.has(x.id)||!['title','body','why'].every(f=>typeof x[f]==='string')||!x.title.trim())throw Error('追加稿内容不完整');
+   batch.set(x.id,{id:x.id,cat:x.cat,ref:x.ref,title:x.title,body:x.body,why:x.why,kind:'追加候选'});
+ }
+ return batch
+}
+function mergeCustom(batch){
+ for(let [id,x] of batch){
+  if(byId.has(id))D.pool[D.pool.indexOf(byId.get(id))]=x;else D.pool.push(x);
+  byId.set(id,x);delete review[id]
+ }
+}
+function editor(ref,k){
+ const orig=raw.get(ref);
+ const defaultCat=k||(cats[orig.cat].focus?orig.cat:cats[cur].focus?cur:'');
+ const dialog=document.createElement('dialog');
+ dialog.style.cssText='width:min(600px,94vw);padding:24px;border:1px solid #82978c;border-radius:12px;color:#183b38';
+ dialog.innerHTML='<form><h3>从原稿追加候选</h3><p class="muted">'+ref+'　'+esc(orig.title)+'</p><p>目标方向</p><select id="dest" required><option value="">选择首轮方向</option>'+Object.keys(cats).filter(c=>cats[c].focus).map(c=>'<option value="'+c+'">'+c+'　'+cats[c].name+'</option>').join('')+'</select><p>标题</p><input id="newTitle" required style="width:100%"><p>导读（选填）</p><textarea id="newBody" rows="4"></textarea><p>可借鉴之处（选填）</p><input id="newWhy" style="width:100%"><p id="warn" class="note">保存后须单独评审。每个方向可为同一原稿保留一份追加稿。</p><div class="row"><button class="main" type="submit">保存为待审</button><button id="cancel" type="button">取消</button></div></form>';
+ document.body.append(dialog);dialog.onclose=()=>dialog.remove();$('cancel').onclick=()=>dialog.close();
+ $('dest').value=defaultCat;
+ function fill(){
+  const current=byId.get(customId({ref,cat:$('dest').value}));
+  $('newTitle').value=current?.title||orig.title;$('newBody').value=current?.body||'';$('newWhy').value=current?.why||'';
+  $('warn').textContent=current?'此方向已有追加稿，保存将替换该稿并重置其评审。':'保存后须单独评审。每个方向可为同一原稿保留一份追加稿。'
+ }
+ $('dest').onchange=fill;fill();
+ dialog.querySelector('form').onsubmit=e=>{
+  e.preventDefault();
+  const x={ref,cat:$('dest').value,title:$('newTitle').value.trim(),body:$('newBody').value.trim(),why:$('newWhy').value.trim(),kind:'追加候选'};
+  x.id=customId(x);
+  if(!x.title){$('warn').textContent='请填写标题';return}
+  if(D.pool.some(y=>x.cat===y.cat&&x.id!==y.id&&x.title===y.title&&x.body===y.body)){$('warn').textContent='本类已有相同候选，可以改写标题或补充导读。';return}
+  if(byId.has(x.id)&&!confirm('替换这一份追加稿并重新评审？'))return;
+  mergeCustom(new Map([[x.id,x]]));persist();dialog.close();view='pool';choose(x.cat);limit=group(x.cat).length;render();$(x.id).scrollIntoView({block:'center'})
+ };
+ dialog.showModal()
+}
+
+function validate(obj){
+ const batch=loadCustom(obj);
+ if(obj.version!==1 || !obj.reviews || Array.isArray(obj.reviews)||typeof obj.reviews!=='object')throw Error('无法识别评审文件');
+ for(let [id,r] of Object.entries(obj.reviews)){
+ const x=batch.get(id)||(id.startsWith('P')?byId.get(id):null);if(!x||!['title','full','reject','pending'].includes(r.state)||typeof r.note!=='string'||(r.state==='full'&&!x.body))throw Error('记录与本版候选不匹配，未导入');
+ }return [batch,obj.reviews];
+}
+try{let s=localStorage.getItem(key);if(s){const [batch,results]=validate(JSON.parse(s));mergeCustom(batch);review=results}}catch{$('notice').textContent='无法读取本地记录，请使用导入与导出。'}
+function record(){return {version:1,reviews:review,additions:D.pool.filter(x=>x.kind==='追加候选')}}
+function persist(){try{localStorage.setItem(key,JSON.stringify(record()))}catch{$('notice').textContent='浏览器无法保存，请导出记录再关闭。'}}
+function download(name,data){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([typeof data==='string'?data:JSON.stringify(data,null,2)],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('save').onclick=()=>download('美号网-评审记录.json',record());
+$('read').onclick=()=>$('upload').click();
+$('upload').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let [batch,imp]=validate(JSON.parse(await f.text()));if(confirm('合并 '+batch.size+' 条追加稿和 '+Object.keys(imp).length+' 条记录？同一条候选以导入文件为准。')){mergeCustom(batch);review={...review,...imp};persist();render();toast('已导入')}}catch(e){toast(e.message)}finally{$('upload').value=''}};
+function approved(x){let c=cats[x.cat];return {id:x.id,agent:x.cat.slice(0,3),category:x.cat,direction:c.name,purpose:c.goal,guide:c.guide,source:x.ref,kind:x.kind,review:state(x),title:x.title,...(state(x)==='full'?{body:x.body,method:x.why}:{})}}
+$('bank').onclick=()=>{let g=D.pool.filter(ok);if(!g.length)return toast('暂无已认可案例');download('美号网-人工认可案例.json',g.map(approved))};
+function button(label,act,val,sel=false){return '<button data-action="'+act+'" data-id="'+val+'" class="'+(sel?'sel':'')+'">'+label+'</button>'}
+function reset(){limit=20;$('search').value='';$('status').value='';$('range').value='cat';render()}
+function choose(k){cur=k;more=!cats[k].focus;if(more)view='raw';else if(view==='raw'&&!cats[k].count)view='pool';reset();window.scrollTo(0,0)}
+$('menu').onchange=e=>choose(e.target.value);
+function nav(){
+ const [n,m]=getCounts(D.pool),a=agent(),c=cats[cur],g=group(cur),[t,b]=getCounts(g);
+ $('agents').innerHTML=Object.entries(agents).map(([id,name])=>button(id+'　'+name,'agent',id,id===a)).join('')+'<span class="push muted">已认可标题 '+n+' / 360　其中整篇 '+m+' / 180</span>';
+ let keys=Object.keys(cats).filter(k=>k.startsWith(a));
+ $('menu').innerHTML=keys.map(k=>'<option value="'+k+'" '+(k===cur?'selected':'')+'>'+k+'　'+cats[k].name+(cats[k].focus?'':' · 原稿 '+cats[k].count)+'</option>').join('');
+ const line=k=>button('<span class="num">'+k.slice(4)+'</span>'+cats[k].name+'<small class="push">'+(cats[k].focus?group(k).filter(ok).length+'/10':cats[k].count)+'</small>','cat',k,k===cur);
+ $('aside').innerHTML='<small>首轮方向　·　标题已认可</small>'+keys.filter(k=>cats[k].focus).map(line).join('')+'<hr style="border:0;border-top:1px solid #eee">'+(a==='A02'?'<details '+(more?'open':'')+'><summary>其余 57 个日历节点 · 原稿数</summary>'+keys.filter(k=>!cats[k].focus).sort().map(line).join('')+'</details>':'<small>原稿初分</small>'+line(a+'-00'));
+ $('intro').innerHTML='<section class="box intro"><div class="row"><span class="caps">'+cur+'</span>'+(pilots.includes(cur)?'<span class="tag">0520 试点</span>':'')+'<small class="push">'+(c.dates||'')+'</small></div><h2>'+c.name+'</h2>'+(c.goal?'<p><b>营销目的　</b>'+esc(c.goal)+'</p>':'')+'<p><b>创作指引　</b>'+esc(c.guide)+'</p>'+(c.focus?'<div class="bar"><div style="width:'+Math.min(100,10*t)+'%"></div></div><small>本类已认可标题 '+t+' / 10　其中整篇 '+b+' / 5　·　待评审 '+g.filter(x=>state(x)==='pending').length+' 条</small>':'')+'</section>';
+ $('tabs').innerHTML=Object.entries(c.focus?{pool:'候选评审',raw:'原稿 '+c.count,edit:'改写对照',same:'0520 跨岗对照',task:'生成任务上下文'}:{raw:'历史原稿 '+c.count}).map(([id,name])=>button(name,'tab',id,id===view)).join('');
+}
+function card(x){
+ let s=state(x),r=raw.get(x.ref),i=x.id;
+ return '<article id="'+i+'" class="'+(x.body?'':'short')+'"><div class="row"><span class="tag '+(ok(x)?'green':'')+'">'+({pending:'待评审',title:'已认标题',full:'整篇通过',reject:'未选用'})[s]+'</span><small>'+x.cat+' '+cats[x.cat].name+'　·　'+x.kind+'</small>'+(x.body?'<small class="push">含完整导读</small>':'')+'</div><h3>'+esc(x.title)+'</h3>'+(x.body?'<p class="body">'+esc(x.body)+'</p><div class="why">'+esc(x.why)+'</div>':'')+(r?'<details><summary>来源　'+x.ref+'</summary><p>'+esc(r.src)+'<br>'+esc(r.title)+'</p></details>':'')+'<div class="actions">'+button('认标题','title',i,s==='title')+(x.body?button('认整篇','full',i,s==='full'):'')+button('不选','reject',i,s==='reject')+(x.ref&&raw.has(x.ref)?button(x.kind==='追加候选'?'编辑追加稿':'另写一版','revise',i):'')+(s!=='pending'?button('撤回','pending',i):'')+'<input class="memo" aria-label="评语" data-memo="'+i+'" placeholder="记下理由或修改意见" value="'+esc(review[i]?.note)+'"></div></article>'
+}
+function rawCard(x){
+ let c=cats[x.cat],match=D.pool.find(y=>y.ref===x.id);
+ return '<article class="short"><small>'+x.id+'　·　'+c.name+'　·　'+(x.id.startsWith('A02')?'原节点':x.picked?'初选归类':c.name==='待归类'?'待辨认':'关键词初分')+'</small><h3>'+esc(x.title)+'</h3><small>'+esc(x.src)+'</small>'+'<div class="row">'+button('追加候选','add',x.id)+(match?button('查看候选 · '+cats[match.cat].name,'find',match.id):'')+'</div>'+(x.also.length?'<p class="muted">另有线索　'+x.also.map(k=>cats[k].name).join(' / ')+'</p>':'')+'</article>'
+}
+
+function render(){
+ nav();let p=$('list'),r=view==='raw',s=$('status').value,q=$('search').value.trim().toLowerCase(),range=$('range').value;
+ $('filter').hidden=!['raw','pool'].includes(view);$('filter').style.display=$('filter').hidden?'none':'flex';$('status').hidden=r;
+ if(view==='task')return task();
+ if(view==='same'){p.innerHTML='<p class="box">同一个 0520，分别看读者想参与什么、为什么此时配号，以及能看出什么排列。三个评审结果各自独立。</p>'+pilots.map(k=>card(group(k)[0])).join('');return}
+ if(view==='edit'){
+ let edits=D.bad.filter(x=>x.cat===cur);
+ p.innerHTML=edits.length?'<div class="box"><small>以下反例为构造，仅用于改稿，均不进入生成任务。</small>'+edits.map(x=>'<div class="pair"><span class="tag">反例</span>　'+esc(x.before)+'<p class="why">'+esc(x.why)+'</p><b>改写　</b>'+esc(x.after)+'</div>').join('')+'</div>':'<p class="box">这一类尚未整理改写对照。可切换到三个 0520 试点查看。</p>';return}
+ let g=(r?D.raw:D.pool).filter(x=>(range==='all'||(range==='agent'?x.cat.startsWith(agent()):x.cat===cur))&&(r||!s||(s==='body'?x.body:state(x)===s))&&[x.title,x.body,x.id,x.ref,cats[x.cat].name].some(v=>v&&v.toLowerCase().includes(q)));
+ p.innerHTML='<p class="muted" style="margin:8px 0">共 '+g.length+' 条　'+(r?'按主类计数，初分仅供查找。可切换“全部 Agent”跨类搜索。':'认可整篇同时计入标题。只认标题时，导读不会进入正式任务。')+'</p>'+g.slice(0,limit).map(r?rawCard:card).join('')+(g.length>limit?button('再看 20 条','more',''):'')+(g.length?'':'<div class="box">当前范围没有匹配的内容。</div>');
+}
+function task(){
+ let c=cats[cur],g=group(cur),n=g.filter(ok).length;
+ $('list').innerHTML='<section class="box"><h3>任务预览　·　'+c.name+'</h3><p class="muted">正式模式仅从本类已认可案例轮换抽取。少于 3 条时仅提供方向与指引。试读会使用待审内容，文件会标注用途。</p><div class="row tab"><select id="mode"><option value="approved">正式 · 人工认可</option><option value="demo">试读 · 允许待审</option></select><select id="size"><option>3</option><option>4</option><option>5</option></select><button id="spin">换一组</button><small>本类通过 '+n+' 条</small></div><input style="width:100%" id="brief" placeholder="补充本次素材或具体限制（可留空）"><p class="note" id="tip"></p><textarea rows="14" id="preview" readonly></textarea><div class="row"><button class="main" id="copy">复制任务</button><button id="file">下载任务文本</button></div></section>';
+ let offset=0;try{offset=Number(sessionStorage.getItem(key+cur))||0;sessionStorage.setItem(key+cur,String(offset+1))}catch{}
+ function preview(){
+ let demo=$('mode').value==='demo',size=Number($('size').value),items=g.filter(x=>ok(x)||(demo&&state(x)==='pending')),sample=[];
+ items=items.filter((x,i,arr)=>arr.findIndex(y=>y.title===x.title&&(ok(y)||!arr.some(z=>z.title===x.title&&ok(z))))===i);
+ const full=x=>state(x)==='full'||(demo&&state(x)==='pending'&&x.body);
+ if(items.length>=3){
+ let rotate=xs=>xs.slice(offset%xs.length).concat(xs.slice(0,offset%xs.length)),bodies=items.filter(full);
+ sample=rotate(items).slice(0,size);
+ if(bodies.length&&!sample.some(full))sample[0]=rotate(bodies)[0];
+ }
+ $('tip').textContent=(demo?'试读含待审候选，不作为人工认可依据。':'')+(sample.length?' 本次取用 '+sample.length+' 条，其中含导读 '+sample.filter(full).length+' 条。':' 本类可用样本不足 3 条，仅展示指引。');
+ let intro=[demo?'【试读 · 允许待审内容，禁止作为已审核案例】':'【正式参考 · 仅限人工认可】','Agent　'+agent()+' '+agents[agent()],'营销方向　'+cur+' '+c.name,'营销目的　'+c.goal,'创作指引　'+c.guide,c.dates?'节点范围　'+c.dates+'，跨年重核日期。':'','任务　围绕这一方向创作手机靓号营销标题及完整导读。'+$('brief').value.trim(),'借鉴案例如何引出读者兴趣，更换具体观察、理由和表达。避免只换数字、人物、节日或问法。标题独立可懂，整组变换句式。','数字仅示意结构，金额仅作假设。虚构场景标情境演绎。具体资源、日期、文化出处须核验，不虚构交易，不承诺功效。','参考案例　'+sample.length+' 条'];
+ $('preview').value=intro.filter(Boolean).join('\n')+sample.map((x,i)=>'\n\n'+(i+1)+'. '+x.title+(full(x)?'\n导读　'+x.body+'\n借鉴　'+x.why:'')).join('');
+ }
+ $('mode').onchange=$('size').onchange=()=>{preview()};$('brief').oninput=preview;$('spin').onclick=()=>{offset++;preview()};
+ $('file').onclick=()=>download(cur+'-'+$('mode').selectedOptions[0].text+'.txt',$('preview').value);
+ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('preview').value);toast('已复制')}catch{$('preview').select();toast('文本已选中，请按 Ctrl+C')}};preview()
+}
+document.addEventListener('input',e=>{let i=e.target.dataset.memo;if(i){review[i]={state:state(byId.get(i)),note:e.target.value};persist()}});
+document.addEventListener('click',e=>{
+ let el=e.target.closest('[data-action]');if(!el)return;
+ let {action:a,id:i}=el.dataset;
+ if(a==='agent'){view='pool';return choose(pilots.find(k=>k.startsWith(i)))}
+ if(a==='cat'){view=cats[i].focus?'pool':'raw';return choose(i)}
+ if(a==='tab'){view=i;return reset()}
+ if(a==='add')return editor(i);if(a==='revise'){let x=byId.get(i);return editor(x.ref,x.cat)}
+ if(a==='find'){let x=byId.get(i);view='pool';choose(x.cat);limit=group(x.cat).length;render();$(i).scrollIntoView({block:'center'});return}
+ if(a==='more'){limit+=20;return render()}
+ if(byId.has(i)){
+ if(a==='full'||a==='title'){
+ let x=byId.get(i);
+ if(D.pool.some(y=>ok(y)&&y.id!==i&&y.title===x.title))return toast('已有同名标题通过评审，请先撤回旧版。')
+ }
+ review[i]={state:a,note:review[i]?.note||''};persist();let top=$(i).getBoundingClientRect().top;render();if($(i))window.scrollBy(0,$(i).getBoundingClientRect().top-top)}
+});
+$('search').oninput=$('range').onchange=$('status').onchange=()=>{limit=20;render()};render();
+</script></body></html>

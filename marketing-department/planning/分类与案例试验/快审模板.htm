@@ -1,0 +1,76 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>美号网 · 精选快审</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f7f3;color:#153936;font:15px/1.55 'Microsoft YaHei',sans-serif}
+header{background:#103b37;color:white}.bar,main{max-width:1110px;margin:auto;padding:18px 22px}.bar,nav,.line,.choices,.sub{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+h1{font-size:21px;margin:0;font-weight:600;letter-spacing:1px}header span{color:#c3ded6;font-size:13px}button,input{font:inherit;color:inherit;background:white;border:1px solid #d5dfda;padding:6px 13px;border-radius:7px;cursor:pointer;font-size:14px}button:disabled{opacity:.48;cursor:default}button:hover:not(:disabled){border-color:#40896e;background:#edf6f1;color:#114e40}button.sel,.keep.sel{color:white;background:#126754;border-color:#126754}.no.sel{background:#864a3e;color:#fff;border-color:#864a3e}.keep{color:#126754;border-color:#a6c7bb}#out{background:#f5e8c4;color:#3c3a22;border-color:transparent;font-weight:600;margin-left:auto}.push{margin-left:auto}small,.muted,#count{color:#627671;font-size:13px}.progress{background:#e0e7e3;border-radius:4px;margin-top:10px;height:4px}#fill{background:#29866c;border-radius:4px;height:100%}
+nav{position:sticky;top:0;padding:12px 0;background:#f7f7f3;z-index:1}#queue{background:white;border:1px solid #dce4de;border-radius:10px;overflow:hidden;margin-top:4px}.line{border-bottom:1px solid #e4e9e4;padding:13px 16px;gap:13px;scroll-margin-block:100px}.line:last-child{border:0}.line.current{background:#f0f7f1;box-shadow:inset 4px 0 #247c61}.rank{font-size:13px;font-weight:700;color:#956025;background:#fbefd5;border-radius:5px;text-align:center;width:35px;padding:3px 0}.rank.s{color:#226958;background:#e5f3ef}.num{font-size:12px;color:#839891;min-width:16px}.title{font-size:17px;font-weight:500;flex:1;min-width:0;cursor:pointer;line-height:1.65}.choices{gap:6px}.extra{flex:0 0 100%;padding:4px 4px 4px 75px}.extra p{margin:6px 0}.extra input{width:100%;padding:7px 10px;cursor:text}.extra small{display:block}.done{color:#63716c}.sub{margin:6px 0}.mute{color:#667b74;font-size:13px}footer{padding:13px 0}#msg{color:#865732}.tab{display:flex;gap:6px;flex-wrap:wrap}#empty{padding:24px;text-align:center}#undo{background:transparent}a{color:#126754}.tiny{font-size:13px;padding:7px 10px}
+@media(max-width:740px){.bar,main{padding:12px}.bar span{order:3;width:100%}nav{gap:7px}.line{gap:7px;padding:12px}.title{flex-basis:calc(100% - 68px);font-size:16px}.extra{padding:0}.choices{margin-left:auto}.hint{display:none}button{padding:5px 10px}#count{margin:0}h1{font-size:18px}nav .push{margin-left:0}}
+</style></head>
+<body><header><div class="bar"><h1>美号网　/　精选快审</h1><span>已带入上次的 26 条评审，本页只看新题</span><button id="out">导出合并记录</button></div></header>
+<main><div class="sub"><strong id="progress"></strong><span id="count"></span><span class="push mute hint">键盘　1 认可标题　2 不选　↓ 跳过　↑ 返回</span></div>
+<div class="progress"><div id="fill"></div></div>
+<nav><div class="tab" id="filter"><button data-filter="both">SS + S</button><button data-filter="SS">SS</button><button data-filter="S">S</button></div><div class="tab push" id="status"><button data-filter="pending">待看</button><button data-filter="done">已看</button><button data-filter="all">全部</button></div><button id="undo">撤销</button></nav>
+<div class="muted" id="info">按推荐顺序排列。点标题可查看入选理由、来源和评语栏。选完自动移到下一条。</div>
+<div id="msg" role="status"></div><section id="queue"></section>
+<footer class="muted">SS 优先看，S 值得看。等级由 AI 初评。此处仅评标题，认可后不自动通过导读。记录暂存在本浏览器，请导出备份。<br>导出文件可导入原评审台，包含旧评审、已处理的新题和评语。假设金额与情境仅供创意评审。</footer></main>
+<script>
+const D=/*JSON*/;
+const $=id=>document.getElementById(id),items=D.items,key='mh-shortlist-'+items.map(x=>x.id).join('.'),historyStack=[];
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+let cur=-1,level='both',filter='pending',opened=-1,logbook={},visible=[];
+try{let old=JSON.parse(localStorage.getItem(key)||'{}');for(let x of items){let r=old[x.id];if(r&&['pending','title','reject'].includes(r.state)&&typeof r.note==='string')logbook[x.id]=r}}
+catch{$('msg').textContent='浏览器无法读取旧记录，请导出备份。'}
+function persist(){try{localStorage.setItem(key,JSON.stringify(logbook))}catch{$('msg').textContent='当前无法保存到浏览器，请导出合并记录。'}}
+const read=i=>logbook[items[i].id]||{state:'pending',note:''},done=i=>read(i).state!=='pending';
+function scrollToRow(){let row=$('r'+cur);if(!row)return;let rect=row.getBoundingClientRect();if(rect.y<document.querySelector('nav').getBoundingClientRect().bottom||rect.bottom>innerHeight-8)row.scrollIntoView({block:'center'})}
+function render(){
+ let completed=items.filter((_,i)=>done(i)).length;
+ $('progress').textContent='本轮已看 '+completed+' / '+items.length;
+ $('count').textContent='认可 '+items.filter((_,i)=>read(i).state==='title').length+' 条　·　剩余 '+(items.length-completed)+' 条';
+ $('fill').style.width=(completed/items.length*100)+'%';
+ $('undo').disabled=!historyStack.length;
+ for(const el of document.querySelectorAll('#filter button')){
+  let v=el.dataset.filter;el.className=level===v?'sel':'';
+  let count=items.filter((x,i)=>(v==='both'||x.grade===v)&&(filter==='all'||done(i)===(filter==='done'))).length;
+  el.textContent=(v==='both'?'SS + S':v)+'　'+count
+ }
+ for(const el of document.querySelectorAll('#status button'))el.className=filter===el.dataset.filter?'sel':'';
+ visible=items.map((_,i)=>i).filter(i=>(level==='both'||items[i].grade===level)&&(filter==='all'||done(i)===(filter==='done')));
+ if(!visible.includes(cur))cur=visible[0]??-1;
+ $('queue').innerHTML=visible.map(i=>{
+ let x=items[i],r=read(i),open=opened===i;
+ return '<div id="r'+i+'" data-i="'+i+'" class="line '+(cur===i?'current ':'')+(done(i)?'done':'')+'"><span class="num">'+String(i+1).padStart(2,'0')+'</span><span class="rank '+(x.grade==='S'?'s':'')+'">'+x.grade+'</span><div class="title" data-act="open">'+esc(x.title)+'</div><div class="choices"><button class="keep '+(r.state==='title'?'sel':'')+'" data-act="title">认可</button><button class="no '+(r.state==='reject'?'sel':'')+'" data-act="reject">不选</button><button class="tiny" data-act="open">'+(open?'收起':r.note?'有评语':'详情')+'</button>'+(done(i)?'<button class="tiny" data-act="pending">撤回</button>':'')+'</div>'+(open?'<div class="extra"><small>'+x.cat+'　'+esc(x.category)+'　·　'+esc(x.ref||x.kind)+'</small><p>'+esc(x.pick)+'</p>'+(x.body?'<details><summary>原导读 · 不参与本次通过</summary><p>'+esc(x.body)+'</p></details>':'')+'<input aria-label="评语" placeholder="可选，写一句喜欢或不喜欢的原因" value="'+esc(r.note)+'"></div>':'')+'</div>';
+ }).join('')||'<div id="empty">'+(completed===items.length?'本轮已看完，可以导出合并记录。':filter==='done'?'当前范围还没有已看标题。':'当前等级已看完。')+(level!=='both'?'<br><button id="both">返回 SS + S</button>':'')+'</div>';
+}
+function mark(i,state){
+ if(i<0||read(i).state===state)return;
+ historyStack.push([i,read(i)]);
+ logbook[items[i].id]={state,note:read(i).note};persist();
+ let pos=visible.indexOf(i);cur=visible[pos+1]??visible[pos-1]??-1;opened=-1;render();scrollToRow();
+}
+$('undo').onclick=()=>{let entry=historyStack.pop();if(!entry)return;let [i,r]=entry;logbook[items[i].id]={...r,note:read(i).note};persist();cur=i;opened=-1;if(items[i].grade!==level)level='both';if(filter!=='all')filter=done(i)?'done':'pending';render();scrollToRow()};
+document.querySelector('nav').addEventListener('click',e=>{
+ let b=e.target.closest('[data-filter]');if(!b)return;
+ if(b.parentElement.id==='filter')level=b.dataset.filter;else filter=b.dataset.filter;cur=opened=-1;render();scrollTo(0,0)
+});
+$('queue').onclick=e=>{
+ if(e.target.id==='both'){level='both';render();return}
+ let b=e.target.closest('[data-act]');if(!b)return;
+ let i=Number(b.closest('.line').dataset.i),a=b.dataset.act;
+ if(a==='open'){cur=i;opened=opened===i?-1:i;render();scrollToRow()}else mark(i,a)
+};
+$('queue').oninput=e=>{let i=Number(e.target.closest('.line').dataset.i);logbook[items[i].id]={state:read(i).state,note:e.target.value};persist()};
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.repeat||e.target.matches('input,textarea')||cur<0)return;
+ if(e.key==='1'||e.key==='2'){e.preventDefault();mark(cur,e.key==='1'?'title':'reject')}
+ if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();let j=visible.indexOf(cur)+(e.key==='ArrowDown'?1:-1);cur=visible[j]??cur;opened=-1;render();scrollToRow()}
+});
+$('out').onclick=()=>{
+ let reviews={...D.base};items.forEach((x,i)=>{if(done(i)||read(i).note)reviews[x.id]=read(i)});
+ let additions=D.additions.filter(x=>reviews[x.id]);
+ let url=URL.createObjectURL(new Blob([JSON.stringify({version:1,reviews,additions},null,2)],{type:'application/json'}));
+ let a=document.createElement('a');a.href=url;a.download='美号网-精选评审记录.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ $('msg').textContent='已生成合并记录，共 '+Object.keys(reviews).length+' 条，其中含上次的 26 条。';
+};
+render()
+</script></body></html>

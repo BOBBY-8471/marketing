@@ -1,0 +1,1399 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>美号网 · 精选快审 · 第 03 轮</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f7f3;color:#153936;font:15px/1.55 'Microsoft YaHei',sans-serif}
+header{background:#103b37;color:white}.bar,main{max-width:1110px;margin:auto;padding:18px 22px}.bar,nav,.line,.choices,.sub{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+h1{font-size:21px;margin:0;font-weight:600;letter-spacing:1px}header span{color:#c3ded6;font-size:13px}button,input{font:inherit;color:inherit;background:white;border:1px solid #d5dfda;padding:6px 13px;border-radius:7px;cursor:pointer;font-size:14px}button:disabled{opacity:.48;cursor:default}button:hover:not(:disabled){border-color:#40896e;background:#edf6f1;color:#114e40}button.sel,.keep.sel{color:white;background:#126754;border-color:#126754}.no.sel{background:#864a3e;color:#fff;border-color:#864a3e}.keep{color:#126754;border-color:#a6c7bb}#out{background:#f5e8c4;color:#3c3a22;border-color:transparent;font-weight:600;margin-left:auto}.push{margin-left:auto}small,.muted,#count{color:#627671;font-size:13px}.progress{background:#e0e7e3;border-radius:4px;margin-top:10px;height:4px}#fill{background:#29866c;border-radius:4px;height:100%}
+nav{position:sticky;top:0;padding:12px 0;background:#f7f7f3;z-index:1}#queue{background:white;border:1px solid #dce4de;border-radius:10px;overflow:hidden;margin-top:4px}.line{border-bottom:1px solid #e4e9e4;padding:13px 16px;gap:13px;scroll-margin-block:100px}.line:last-child{border:0}.line.current{background:#f0f7f1;box-shadow:inset 4px 0 #247c61}.rank{font-size:13px;font-weight:700;color:#956025;background:#fbefd5;border-radius:5px;text-align:center;width:35px;padding:3px 0}.rank.s{color:#226958;background:#e5f3ef}.num{font-size:12px;color:#839891;min-width:16px}.title{font-size:17px;font-weight:500;flex:1;min-width:0;cursor:pointer;line-height:1.65}.choices{gap:6px}.extra{flex:0 0 100%;padding:4px 4px 4px 75px}.extra p{margin:6px 0}.extra input{width:100%;padding:7px 10px;cursor:text}.extra small{display:block}.done{color:#63716c}.sub{margin:6px 0}.mute{color:#667b74;font-size:13px}footer{padding:13px 0}#msg{color:#865732}.tab{display:flex;gap:6px;flex-wrap:wrap}#empty{padding:24px;text-align:center}#undo{background:transparent}a{color:#126754}.tiny{font-size:13px;padding:7px 10px}
+@media(max-width:740px){.bar,main{padding:12px}.bar span{order:3;width:100%}nav{gap:7px}.line{gap:7px;padding:12px}.title{flex-basis:calc(100% - 68px);font-size:16px}.extra{padding:0}.choices{margin-left:auto}.hint{display:none}button{padding:5px 10px}#count{margin:0}h1{font-size:18px}nav .push{margin-left:0}}
+</style></head>
+<body><header><div class="bar"><h1>美号网　/　精选快审 · 第 03 轮</h1><span>已带入上次的 86 条评审，本页只看新题</span><button id="out">导出合并记录</button></div></header>
+<main><div class="sub"><strong id="progress"></strong><span id="count"></span><span class="push mute hint">键盘　1 认可标题　2 不选　↓ 跳过　↑ 返回</span></div>
+<div class="progress"><div id="fill"></div></div>
+<nav><div class="tab" id="filter"><button data-filter="both">SS + S</button><button data-filter="SS">SS</button><button data-filter="S">S</button></div><div class="tab push" id="status"><button data-filter="pending">待看</button><button data-filter="done">已看</button><button data-filter="all">全部</button></div><button id="undo">撤销</button></nav>
+<div class="muted" id="info">已排除前 86 条，部分历史标题已改写。点标题可查看入选理由、来源和评语栏。选完自动移到下一条。</div>
+<div id="msg" role="status"></div><section id="queue"></section>
+<footer class="muted">SS 优先看，S 值得看。等级由 AI 初评。此处仅评标题，认可后不自动通过导读。记录暂存在本浏览器，请导出备份。<br>导出文件可导入原评审台，包含旧评审、已处理的新题和评语。假设金额与情境仅供创意评审。</footer></main>
+<script>
+const D={
+  "items": [
+    {
+      "id": "UA01-03_A01-395",
+      "ref": "A01-395",
+      "cat": "A01-03",
+      "title": "手机尾号已经七连了，还值得换八连吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "靓号升级",
+      "pick": "从已有好号的人出发，直接问多一个连号带来的变化。"
+    },
+    {
+      "id": "UA01-02_A03-4-10",
+      "ref": "A03-4-10",
+      "cat": "A01-02",
+      "title": "两串手机号要是差了一辆车的钱，你能看出贵在哪儿吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "预算取舍",
+      "pick": "用熟悉的消费品说明假设差价，把悬念留给号码本身。"
+    },
+    {
+      "id": "UA01-09_A02-4-91",
+      "ref": "A02-4-91",
+      "cat": "A01-09",
+      "title": "第十家店开业，终于舍得买下开第一家店时就看中的手机靓号",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "新旧号码",
+      "pick": "开到第十家店，庆祝的方式是满足开第一家店时的心愿。"
+    },
+    {
+      "id": "UA01-05_A01-19",
+      "ref": "A01-19",
+      "cat": "A01-05",
+      "title": "同一个商会里有六位王总，提到手机尾号四个9就知道是哪位了",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "身份与面子",
+      "pick": "名字相同的场合，尾号也可以成为让人想得起来的个人标记。"
+    },
+    {
+      "id": "UA01-10_A03-4-150",
+      "ref": "A03-4-150",
+      "cat": "A01-10",
+      "title": "收藏手机靓号最遗憾的事，是当年那对号码只买了一个",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "收藏心理",
+      "pick": "从错过的那一串讲成套的吸引力。"
+    },
+    {
+      "id": "UA01-03_A02-4-162",
+      "ref": "A02-4-162",
+      "cat": "A01-03",
+      "title": "同样是五连8，从手机号中间换到末尾，值得多花多少钱？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "靓号升级",
+      "pick": "连号长度不变，换号的价值集中在位置差别上。"
+    },
+    {
+      "id": "UA01-02_A01-458",
+      "ref": "A01-458",
+      "cat": "A01-02",
+      "title": "挑手机靓号时，先不设预算，你最想看什么样的号码？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "预算取舍",
+      "pick": "让读者先开出理想条件，再讨论哪些值得加价。"
+    },
+    {
+      "id": "UA02-N11_A02-2-25",
+      "ref": "A02-2-25",
+      "cat": "A02-N11",
+      "title": "年后接任董事长，新名片上的手机号要不要一起换？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "开工季",
+      "pick": "职务变化带来一次重新选择对外号码的机会。"
+    },
+    {
+      "id": "UA03-05_A03-4-17",
+      "ref": "A03-4-17",
+      "cat": "A03-05",
+      "title": "换了三辆车，手机尾号还配着第一块车牌",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "品牌与圈层符号",
+      "pick": "车换了，第一块车牌的数字仍值得长期留在手机号里。"
+    },
+    {
+      "id": "UA01-05_A01-531",
+      "ref": "A01-531",
+      "cat": "A01-05",
+      "title": "买个几十万的手机靓号，你希望别人一眼就看出它贵吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "SS",
+      "category": "身份与面子",
+      "pick": "把高价与低调放在同一次消费里，留下两种都讲得通的选择。"
+    },
+    {
+      "id": "UA02-N01_A02-2-88",
+      "ref": "A02-2-88",
+      "cat": "A02-N01",
+      "title": "新年想收个尾号八连6的手机号，开头只认139",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "元旦",
+      "pick": "号段和八连刚好占满十一位，等号目标十分明确。"
+    },
+    {
+      "id": "UA01-12_A01-302",
+      "ref": "A01-302",
+      "cat": "A01-12",
+      "title": "合伙人分家，店名归你，老客户都记得的手机号归我，公平吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "商务经营",
+      "pick": "两个经营者对店名和联系方式的价值可能有不同理解。"
+    },
+    {
+      "cat": "A02-N66",
+      "title": "年底升级手机靓号，老号码里哪些数字一定得留下来？",
+      "body": "",
+      "why": "",
+      "ref": "A02-4-289",
+      "kind": "历史原题",
+      "id": "Pb41659cc48462c2c",
+      "grade": "S",
+      "category": "年终总结",
+      "pick": "已有选号经历的人可以说清下一串号码必须留下的部分。"
+    },
+    {
+      "id": "UA03-06_A03-4-180",
+      "ref": "A03-4-180",
+      "cat": "A03-06",
+      "title": "一串手机号藏着两个年份，老店开张和新掌柜接班",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "日期与年份",
+      "pick": "一串数字里的两年对应两代经营者，纪念理由自然。"
+    },
+    {
+      "id": "UA01-01_A01-554",
+      "ref": "A01-554",
+      "cat": "A01-01",
+      "title": "几万元的包要挑场合背，几万元的手机号却天天用",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "消费价值观",
+      "pick": "同一笔花费的使用频率不同，读者能代入自己的消费习惯。"
+    },
+    {
+      "cat": "A02-N46",
+      "title": "七夕礼物早就选好了，就在他发给我的那张手机靓号截图里",
+      "body": "",
+      "why": "",
+      "ref": "A02-3-45",
+      "kind": "历史原题",
+      "id": "P649339cba6a79320",
+      "grade": "S",
+      "category": "七夕",
+      "pick": "从伴侣主动分享的选号截图里找到愿意长期使用的礼物。"
+    },
+    {
+      "id": "UA01-10_A03-2-286",
+      "ref": "A03-2-286",
+      "cat": "A01-10",
+      "title": "住过三座城，想在每座城各收一个同尾号的手机号",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "收藏心理",
+      "pick": "让收藏留住三段生活经历，给配号一个具体目标。"
+    },
+    {
+      "id": "UA01-01_A01-65",
+      "ref": "A01-65",
+      "cat": "A01-01",
+      "title": "给自己定个奖励，签下第一笔大单就换个惦记已久的手机靓号",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "消费价值观",
+      "pick": "一笔大单为原本就想要的号码提供购买时机。"
+    },
+    {
+      "id": "UA01-03_A02-2-99",
+      "ref": "A02-2-99",
+      "cat": "A01-03",
+      "title": "手机尾号从8888换成0000，算不算升级？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "靓号升级",
+      "pick": "同样是四连，升级能不能由个人审美决定。"
+    },
+    {
+      "cat": "A03-05",
+      "title": "车牌里的字母没法照搬，怎么跟手机尾号凑成一套？",
+      "body": "",
+      "why": "",
+      "ref": "A03-4-175",
+      "kind": "历史原题",
+      "id": "P05bfc0a3c6b700fb",
+      "grade": "S",
+      "category": "品牌与圈层符号",
+      "pick": "车牌里有字母是具体的配号难题，能展开多种配法。"
+    },
+    {
+      "id": "UA01-02_A01-245",
+      "ref": "A01-245",
+      "cat": "A01-02",
+      "title": "花几十万挑手机靓号，哪怕只有一位不喜欢，你还会买吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "预算取舍",
+      "pick": "高预算下，理想号码里一个小缺点是否可以接受。"
+    },
+    {
+      "cat": "A02-N09",
+      "title": "春节聚会聊收藏，朋友报出三个手机号，我才听懂他说的“全套”",
+      "body": "",
+      "why": "",
+      "ref": "A02-2-89",
+      "kind": "历史原题",
+      "id": "P5d34f5be11bedff2",
+      "grade": "S",
+      "category": "春节",
+      "pick": "把成套收藏的看点留到展示三串号码时揭开。"
+    },
+    {
+      "id": "UA01-07_A01-1900",
+      "ref": "A01-1900",
+      "cat": "A01-07",
+      "title": "外地的手机靓号用了十年，遇上本地同尾号，你还想再买一个吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "地域偏好",
+      "pick": "地方变了，喜欢的数字没变，换号和增购都有理由。"
+    },
+    {
+      "id": "UA03-12_A03-4-246",
+      "ref": "A03-4-246",
+      "cat": "A03-12",
+      "title": "西装袖口只绣两个字母，名片上的手机号也只用两种数字",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "字形与键盘图案",
+      "pick": "让衣着和号码共用同一种简洁审美，适合用名片做视觉示范。"
+    },
+    {
+      "id": "UA02-N66_A02-4-279",
+      "ref": "A02-4-279",
+      "cat": "A02-N66",
+      "title": "年终奖还没发，心仪的手机靓号已经挑到只剩三个",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "年终总结",
+      "pick": "把年底奖励自己的愿望推进到最后一次选择。"
+    },
+    {
+      "id": "UA01-08_A01-109",
+      "ref": "A01-109",
+      "cat": "A01-08",
+      "title": "假如尾号五连8的手机号随便挑，你还会那么喜欢它吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "数字与排列偏好",
+      "pick": "放宽获取条件后，读者可以判断自己究竟多喜欢这组数字。"
+    },
+    {
+      "id": "UA01-12_A02-4-99",
+      "ref": "A02-4-99",
+      "cat": "A01-12",
+      "title": "品牌开出第一家旗舰店，手机靓号要不要一起升级？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "商务经营",
+      "pick": "让旗舰店开业带出重新审视品牌和对外号码的理由。"
+    },
+    {
+      "id": "UA01-11_A01-107",
+      "ref": "A01-107",
+      "cat": "A01-11",
+      "title": "同一个手机靓号，买给自己觉得贵，买给爸爸倒挺舍得",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "关系与配号",
+      "pick": "同一个号码，送给父亲时愿意花的钱发生了变化。"
+    },
+    {
+      "id": "UA03-10_A03-2-105",
+      "ref": "A03-2-105",
+      "cat": "A03-10",
+      "title": "手机尾号8881888，中间那个1换成8就更好看吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "整串呼应与配对",
+      "pick": "一组被1隔开的双三连和完整七连，在同一串数字里对照。"
+    },
+    {
+      "id": "UA01-10_A01-27",
+      "ref": "A01-27",
+      "cat": "A01-10",
+      "title": "当年错过的手机靓号又遇上了，你愿意比当初多花多少钱？",
+      "kind": "追加候选",
+      "body": "",
+      "why": "",
+      "grade": "S",
+      "category": "收藏心理",
+      "pick": "重遇曾经心动的号码，让等待和心理价位同时进入讨论。"
+    }
+  ],
+  "additions": [
+    {
+      "id": "UA01-03_A03-4-96",
+      "ref": "A03-4-96",
+      "cat": "A01-03",
+      "title": "预算够买七连，为什么还在看尾号四连的手机号？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-08_A01-387",
+      "ref": "A01-387",
+      "cat": "A01-08",
+      "title": "我对顶级手机靓号的想象是，遮住最值钱的那几位，剩下的也漂亮",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N09_A02-2-2",
+      "ref": "A02-2-2",
+      "cat": "A02-N09",
+      "title": "年终分红到账，第一件事是问那串五连8的手机号还在不在",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-02_A02-4-247",
+      "ref": "A02-4-247",
+      "cat": "A01-02",
+      "title": "同样是尾号五连8，两个手机号的差价可能出在哪几位？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-01_A03-4-30",
+      "ref": "A03-4-30",
+      "cat": "A01-01",
+      "title": "如果手机靓号一律同价，八连8还会第一个被挑走吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-12_A01-118",
+      "ref": "A01-118",
+      "cat": "A01-12",
+      "title": "两个合伙人一起创业，该不该把最好的手机靓号留给公司？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-10_A03-2-77",
+      "ref": "A03-2-77",
+      "cat": "A03-10",
+      "title": "偏爱139的老号段，索性整串手机号都只用1、3、9",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N11_A02-4-47",
+      "ref": "A02-4-47",
+      "cat": "A02-N11",
+      "title": "年后两位合伙人各管一个品牌，手机靓号还要不要配成套？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-07_A03-2-193",
+      "ref": "A03-2-193",
+      "cat": "A03-07",
+      "title": "收藏手机靓号的新目标，把同一个数字从尾号三连到八连收齐",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-06_A03-3-160",
+      "ref": "A03-3-160",
+      "cat": "A03-06",
+      "title": "说好挑手机号不加预算，偏偏中间四位是孩子生日",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N09_A02-2-28",
+      "ref": "A02-2-28",
+      "cat": "A02-N09",
+      "title": "创业那年一人凑了五万，今年过年约好一人拿五万挑手机靓号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-02_A03-4-44",
+      "ref": "A03-4-44",
+      "cat": "A01-02",
+      "title": "手机尾号从四连8换到五连8，值得把预算翻一倍吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-12_A02-6-439",
+      "ref": "A02-6-439",
+      "cat": "A01-12",
+      "title": "开到第十家店，老板最想凑齐的是一套同尾号的订货手机号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-10_A03-2-181",
+      "ref": "A03-2-181",
+      "cat": "A03-10",
+      "title": "喜欢138和139两个老号段，想把两个手机号配到只差第三位",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-10_A03-4-300",
+      "ref": "A03-4-300",
+      "cat": "A01-10",
+      "title": "手里的手机靓号只能留一个，你会留下最贵的那个吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-12_A01-410",
+      "ref": "A01-410",
+      "cat": "A01-12",
+      "title": "除了好记，还有什么理由能说服合伙人花五万买个手机号？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N09_A02-2-23",
+      "ref": "A02-2-23",
+      "cat": "A02-N09",
+      "title": "发完年终奖，老板也给自己发了个尾号六连8的手机号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-10_A03-1-84",
+      "ref": "A03-1-84",
+      "cat": "A03-10",
+      "title": "手机尾号已经七连，号段和尾号之间那一位有多重要？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-11_A01-311",
+      "ref": "A01-311",
+      "cat": "A01-11",
+      "title": "两个手机号单看都普通，配成一对就值得多花几万吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N46_A02-3-79",
+      "ref": "A02-3-79",
+      "cat": "A02-N46",
+      "title": "当年没舍得买的情侣手机号，结婚十周年还找得到吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-03_A03-3-85",
+      "ref": "A03-3-85",
+      "cat": "A01-03",
+      "title": "一串没有连号的手机号，凭什么让用惯六连的人动心？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N52_A02-3-192",
+      "ref": "A02-3-192",
+      "cat": "A02-N52",
+      "title": "接班后的第一个中秋，父亲给我的礼物是他的商务手机号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-02_A01-796",
+      "ref": "A01-796",
+      "cat": "A01-02",
+      "title": "两串手机靓号看着差不多，听完报价才注意到中间那个数",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-05_A01-1504",
+      "ref": "A01-1504",
+      "cat": "A01-05",
+      "title": "喜欢的手机靓号都买得起，名片上却只想印一个",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N09_A02-2-93",
+      "ref": "A02-2-93",
+      "cat": "A02-N09",
+      "title": "老号段、本地归属地、尾号六连8，挑手机号哪一条最难等？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-08_A01-180",
+      "ref": "A01-180",
+      "cat": "A01-08",
+      "title": "同样一串8888，放在车牌上我嫌显眼，放在手机尾号里刚刚好",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-10_A03-2-112",
+      "ref": "A03-2-112",
+      "cat": "A03-10",
+      "title": "挑手机靓号时，什么样的号码才算“干净”？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N09_A02-2-40",
+      "ref": "A02-2-40",
+      "cat": "A02-N09",
+      "title": "给合伙人挑新年礼物，最贵的手机靓号输给了他创业那年的老号段",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-02_A01-185",
+      "ref": "A01-185",
+      "cat": "A01-02",
+      "title": "买手机靓号最容易超预算的三个字“再看看”",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-10_A03-3-126",
+      "ref": "A03-3-126",
+      "cat": "A03-10",
+      "title": "把五连8放进手机号中间，左右各留三位刚刚好",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-01_A01-337",
+      "ref": "A01-337",
+      "cat": "A01-01",
+      "title": "没有连号也没有顺子，一个生日能让手机号在你心里排第一吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N09_A02-2-3",
+      "ref": "A02-2-3",
+      "cat": "A02-N09",
+      "title": "过年换新手机，花钱最多的却是那串手机号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-10_A01-490",
+      "ref": "A01-490",
+      "cat": "A01-10",
+      "title": "卖掉一块表还能买回同款，卖掉心爱的手机靓号呢？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-08_A03-2-20",
+      "ref": "A03-2-20",
+      "cat": "A03-08",
+      "title": "主号已经是六连了，下一串想收个从头到尾都对称的手机号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N46_A02-3-49",
+      "ref": "A02-3-49",
+      "cat": "A02-N46",
+      "title": "她一直喜欢自己的车牌，七夕就给她挑个同尾号的手机号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-09_A01-388",
+      "ref": "A01-388",
+      "cat": "A01-09",
+      "title": "创业头两年舍不得花钱换手机号，后来有了钱却舍不得换号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-08_A03-4-24",
+      "ref": "A03-4-24",
+      "cat": "A01-08",
+      "title": "手机尾号五连8遇上八位顺子12345678，哪一串更让你心动？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-11_A01-1196",
+      "ref": "A01-1196",
+      "cat": "A01-11",
+      "title": "给爸爸挑了半年的生日礼物，是一串手机靓号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-03_A02-4-180",
+      "ref": "A02-4-180",
+      "cat": "A01-03",
+      "title": "今年只升级一个手机号，先换商务号还是私人号？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-11_A03-4-230",
+      "ref": "A03-4-230",
+      "cat": "A03-11",
+      "title": "手机尾号80000，报号时一句“八万”就够了",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-01_A01-416",
+      "ref": "A01-416",
+      "cat": "A01-01",
+      "title": "听完手机靓号的报价还说没必要，回家路上已经在练怎么报号了",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-06_A03-4-198",
+      "ref": "A03-4-198",
+      "cat": "A03-06",
+      "title": "手机号前面是爷爷熟悉的老号段，后八位是孙子的生日",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-03_A01-395",
+      "ref": "A01-395",
+      "cat": "A01-03",
+      "title": "手机尾号已经七连了，还值得换八连吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-02_A03-4-10",
+      "ref": "A03-4-10",
+      "cat": "A01-02",
+      "title": "两串手机号要是差了一辆车的钱，你能看出贵在哪儿吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-09_A02-4-91",
+      "ref": "A02-4-91",
+      "cat": "A01-09",
+      "title": "第十家店开业，终于舍得买下开第一家店时就看中的手机靓号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-05_A01-19",
+      "ref": "A01-19",
+      "cat": "A01-05",
+      "title": "同一个商会里有六位王总，提到手机尾号四个9就知道是哪位了",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-10_A03-4-150",
+      "ref": "A03-4-150",
+      "cat": "A01-10",
+      "title": "收藏手机靓号最遗憾的事，是当年那对号码只买了一个",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-03_A02-4-162",
+      "ref": "A02-4-162",
+      "cat": "A01-03",
+      "title": "同样是五连8，从手机号中间换到末尾，值得多花多少钱？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-02_A01-458",
+      "ref": "A01-458",
+      "cat": "A01-02",
+      "title": "挑手机靓号时，先不设预算，你最想看什么样的号码？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N11_A02-2-25",
+      "ref": "A02-2-25",
+      "cat": "A02-N11",
+      "title": "年后接任董事长，新名片上的手机号要不要一起换？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-05_A03-4-17",
+      "ref": "A03-4-17",
+      "cat": "A03-05",
+      "title": "换了三辆车，手机尾号还配着第一块车牌",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-05_A01-531",
+      "ref": "A01-531",
+      "cat": "A01-05",
+      "title": "买个几十万的手机靓号，你希望别人一眼就看出它贵吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N01_A02-2-88",
+      "ref": "A02-2-88",
+      "cat": "A02-N01",
+      "title": "新年想收个尾号八连6的手机号，开头只认139",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-12_A01-302",
+      "ref": "A01-302",
+      "cat": "A01-12",
+      "title": "合伙人分家，店名归你，老客户都记得的手机号归我，公平吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-06_A03-4-180",
+      "ref": "A03-4-180",
+      "cat": "A03-06",
+      "title": "一串手机号藏着两个年份，老店开张和新掌柜接班",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-01_A01-554",
+      "ref": "A01-554",
+      "cat": "A01-01",
+      "title": "几万元的包要挑场合背，几万元的手机号却天天用",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-10_A03-2-286",
+      "ref": "A03-2-286",
+      "cat": "A01-10",
+      "title": "住过三座城，想在每座城各收一个同尾号的手机号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-01_A01-65",
+      "ref": "A01-65",
+      "cat": "A01-01",
+      "title": "给自己定个奖励，签下第一笔大单就换个惦记已久的手机靓号",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-03_A02-2-99",
+      "ref": "A02-2-99",
+      "cat": "A01-03",
+      "title": "手机尾号从8888换成0000，算不算升级？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-02_A01-245",
+      "ref": "A01-245",
+      "cat": "A01-02",
+      "title": "花几十万挑手机靓号，哪怕只有一位不喜欢，你还会买吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-07_A01-1900",
+      "ref": "A01-1900",
+      "cat": "A01-07",
+      "title": "外地的手机靓号用了十年，遇上本地同尾号，你还想再买一个吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-12_A03-4-246",
+      "ref": "A03-4-246",
+      "cat": "A03-12",
+      "title": "西装袖口只绣两个字母，名片上的手机号也只用两种数字",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA02-N66_A02-4-279",
+      "ref": "A02-4-279",
+      "cat": "A02-N66",
+      "title": "年终奖还没发，心仪的手机靓号已经挑到只剩三个",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-08_A01-109",
+      "ref": "A01-109",
+      "cat": "A01-08",
+      "title": "假如尾号五连8的手机号随便挑，你还会那么喜欢它吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-12_A02-4-99",
+      "ref": "A02-4-99",
+      "cat": "A01-12",
+      "title": "品牌开出第一家旗舰店，手机靓号要不要一起升级？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-11_A01-107",
+      "ref": "A01-107",
+      "cat": "A01-11",
+      "title": "同一个手机靓号，买给自己觉得贵，买给爸爸倒挺舍得",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA03-10_A03-2-105",
+      "ref": "A03-2-105",
+      "cat": "A03-10",
+      "title": "手机尾号8881888，中间那个1换成8就更好看吗？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    },
+    {
+      "id": "UA01-10_A01-27",
+      "ref": "A01-27",
+      "cat": "A01-10",
+      "title": "当年错过的手机靓号又遇上了，你愿意比当初多花多少钱？",
+      "kind": "追加候选",
+      "body": "",
+      "why": ""
+    }
+  ],
+  "base": {
+    "Pa5e2a051bc032529": {
+      "state": "reject",
+      "note": "不够吸引人"
+    },
+    "Pa8d565bb938d1b06": {
+      "state": "title",
+      "note": ""
+    },
+    "P1780f5f968a23bc5": {
+      "state": "reject",
+      "note": "标题奇怪"
+    },
+    "P7c4c8392935e4427": {
+      "state": "title",
+      "note": ""
+    },
+    "P44ec12c00619cd8d": {
+      "state": "title",
+      "note": ""
+    },
+    "Pb1b050f72a52b69f": {
+      "state": "title",
+      "note": ""
+    },
+    "Pf1026e5184b9b68b": {
+      "state": "reject",
+      "note": "看不出来说的是什么。"
+    },
+    "P5f1d19f1ac0f0af4": {
+      "state": "title",
+      "note": "标题拗口"
+    },
+    "P7e6d64e79e0ad337": {
+      "state": "reject",
+      "note": "没什么营销价值。"
+    },
+    "P97c35d561a1af90f": {
+      "state": "reject",
+      "note": "没什么营销价值。"
+    },
+    "P8fa96b3f3fb70b2d": {
+      "state": "title",
+      "note": ""
+    },
+    "Pe394089642137f52": {
+      "state": "title",
+      "note": ""
+    },
+    "P7b39c4ad944cc978": {
+      "state": "title",
+      "note": ""
+    },
+    "P45690a7a114196a0": {
+      "state": "title",
+      "note": ""
+    },
+    "P11b490903fd65202": {
+      "state": "reject",
+      "note": "一般般 应该两个合伙人给出不同答案，我们的用户都是高端用户。"
+    },
+    "Pfd3c999a42359cd7": {
+      "state": "title",
+      "note": ""
+    },
+    "P75b653908428f7a7": {
+      "state": "reject",
+      "note": "拗口"
+    },
+    "P9b1bb53ad0ed5e9f": {
+      "state": "reject",
+      "note": "没啥营销价值"
+    },
+    "P50b3e78ad0570608": {
+      "state": "reject",
+      "note": "没啥营销价值"
+    },
+    "P4569afc610c0509f": {
+      "state": "title",
+      "note": ""
+    },
+    "P0be49bf9ef49a0ba": {
+      "state": "title",
+      "note": ""
+    },
+    "Pef3d8e69eaf53ed6": {
+      "state": "reject",
+      "note": ""
+    },
+    "P6bd4abf5c44f4fbd": {
+      "state": "reject",
+      "note": ""
+    },
+    "P1af03e2d3e94d795": {
+      "state": "title",
+      "note": ""
+    },
+    "P7c57ec4fbdc0c893": {
+      "state": "reject",
+      "note": ""
+    },
+    "P2430b8124ce5be4d": {
+      "state": "reject",
+      "note": "没有营销价值。"
+    },
+    "UA01-03_A03-4-96": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-08_A01-387": {
+      "state": "title",
+      "note": ""
+    },
+    "P2bc81a82f0356ca2": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA02-N09_A02-2-2": {
+      "state": "title",
+      "note": ""
+    },
+    "Pa8868088a3ae454e": {
+      "state": "title",
+      "note": ""
+    },
+    "P04e72f091b666e7f": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-02_A02-4-247": {
+      "state": "title",
+      "note": "差价可能在什么地方？ 这样子更好"
+    },
+    "P563875f7c44a3047": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-01_A03-4-30": {
+      "state": "title",
+      "note": ""
+    },
+    "P55d3264850d2d40c": {
+      "state": "title",
+      "note": ""
+    },
+    "P38bc7e183e41c30f": {
+      "state": "title",
+      "note": ""
+    },
+    "P1a3d696705a3f06f": {
+      "state": "title",
+      "note": "标题有点拗口"
+    },
+    "UA01-12_A01-118": {
+      "state": "title",
+      "note": ""
+    },
+    "Pde0943bfe803cdc1": {
+      "state": "title",
+      "note": ""
+    },
+    "UA03-10_A03-2-77": {
+      "state": "title",
+      "note": ""
+    },
+    "P901f6bf360535236": {
+      "state": "title",
+      "note": ""
+    },
+    "Pa6299c604b475fd8": {
+      "state": "reject",
+      "note": ""
+    },
+    "P47f01a49ebf4d383": {
+      "state": "reject",
+      "note": ""
+    },
+    "P872ce0dbc6bb3126": {
+      "state": "title",
+      "note": ""
+    },
+    "UA02-N11_A02-4-47": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA03-07_A03-2-193": {
+      "state": "title",
+      "note": ""
+    },
+    "Pe63816744f3f9477": {
+      "state": "title",
+      "note": ""
+    },
+    "UA03-06_A03-3-160": {
+      "state": "title",
+      "note": ""
+    },
+    "P3e29051e1059f2da": {
+      "state": "title",
+      "note": ""
+    },
+    "UA02-N09_A02-2-28": {
+      "state": "title",
+      "note": ""
+    },
+    "P7c63ea567655c53e": {
+      "state": "title",
+      "note": ""
+    },
+    "P5f011fca6242f295": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-02_A03-4-44": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-12_A02-6-439": {
+      "state": "reject",
+      "note": "什么鬼 订货手机号。乱七八糟。方向可以，开到第十家店，想弄个十店手机号庆祝。这样就行。"
+    },
+    "UA03-10_A03-2-181": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA01-10_A03-4-300": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-12_A01-410": {
+      "state": "title",
+      "note": ""
+    },
+    "UA02-N09_A02-2-23": {
+      "state": "title",
+      "note": ""
+    },
+    "UA03-10_A03-1-84": {
+      "state": "reject",
+      "note": "标题有点拗口。而且 已经7连 值得追8连这种更适合"
+    },
+    "UA01-11_A01-311": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA02-N46_A02-3-79": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-03_A03-3-85": {
+      "state": "title",
+      "note": ""
+    },
+    "UA02-N52_A02-3-192": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-02_A01-796": {
+      "state": "title",
+      "note": "标题略微拗口。"
+    },
+    "UA01-05_A01-1504": {
+      "state": "title",
+      "note": "可以 但标题营销性可以更强。喜欢的手机靓号都买得起，买哪个更好。"
+    },
+    "UA02-N09_A02-2-93": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-08_A01-180": {
+      "state": "title",
+      "note": ""
+    },
+    "UA03-10_A03-2-112": {
+      "state": "title",
+      "note": ""
+    },
+    "UA02-N09_A02-2-40": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-02_A01-185": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA03-10_A03-3-126": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA01-01_A01-337": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA02-N09_A02-2-3": {
+      "state": "title",
+      "note": ""
+    },
+    "P3b71d6937aa09ede": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-10_A01-490": {
+      "state": "title",
+      "note": ""
+    },
+    "UA03-08_A03-2-20": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA02-N46_A02-3-49": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-09_A01-388": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-08_A03-4-24": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA01-11_A01-1196": {
+      "state": "title",
+      "note": ""
+    },
+    "UA01-03_A02-4-180": {
+      "state": "title",
+      "note": ""
+    },
+    "UA03-11_A03-4-230": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA01-01_A01-416": {
+      "state": "reject",
+      "note": ""
+    },
+    "UA03-06_A03-4-198": {
+      "state": "reject",
+      "note": ""
+    },
+    "P45b0bd4b87ebe01a": {
+      "state": "title",
+      "note": ""
+    }
+  }
+};
+const $=id=>document.getElementById(id),items=D.items,key='mh-round03-'+items.map(x=>x.id).join('.'),historyStack=[];
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+let cur=-1,level='both',filter='pending',opened=-1,logbook={},visible=[];
+try{let old=JSON.parse(localStorage.getItem(key)||'{}');for(let x of items){let r=old[x.id];if(r&&['pending','title','reject'].includes(r.state)&&typeof r.note==='string')logbook[x.id]=r}}
+catch{$('msg').textContent='浏览器无法读取旧记录，请导出备份。'}
+function persist(){try{localStorage.setItem(key,JSON.stringify(logbook))}catch{$('msg').textContent='当前无法保存到浏览器，请导出合并记录。'}}
+const read=i=>logbook[items[i].id]||{state:'pending',note:''},done=i=>read(i).state!=='pending';
+function scrollToRow(){let row=$('r'+cur);if(!row)return;let rect=row.getBoundingClientRect();if(rect.y<document.querySelector('nav').getBoundingClientRect().bottom||rect.bottom>innerHeight-8)row.scrollIntoView({block:'center'})}
+function render(){
+ let completed=items.filter((_,i)=>done(i)).length;
+ $('progress').textContent='本轮已看 '+completed+' / '+items.length;
+ $('count').textContent='认可 '+items.filter((_,i)=>read(i).state==='title').length+' 条　·　剩余 '+(items.length-completed)+' 条';
+ $('fill').style.width=(completed/items.length*100)+'%';
+ $('undo').disabled=!historyStack.length;
+ for(const el of document.querySelectorAll('#filter button')){
+  let v=el.dataset.filter;el.className=level===v?'sel':'';
+  let count=items.filter((x,i)=>(v==='both'||x.grade===v)&&(filter==='all'||done(i)===(filter==='done'))).length;
+  el.textContent=(v==='both'?'SS + S':v)+'　'+count
+ }
+ for(const el of document.querySelectorAll('#status button'))el.className=filter===el.dataset.filter?'sel':'';
+ visible=items.map((_,i)=>i).filter(i=>(level==='both'||items[i].grade===level)&&(filter==='all'||done(i)===(filter==='done')));
+ if(!visible.includes(cur))cur=visible[0]??-1;
+ $('queue').innerHTML=visible.map(i=>{
+ let x=items[i],r=read(i),open=opened===i;
+ return '<div id="r'+i+'" data-i="'+i+'" class="line '+(cur===i?'current ':'')+(done(i)?'done':'')+'"><span class="num">'+String(i+1).padStart(2,'0')+'</span><span class="rank '+(x.grade==='S'?'s':'')+'">'+x.grade+'</span><div class="title" data-act="open">'+esc(x.title)+'</div><div class="choices"><button class="keep '+(r.state==='title'?'sel':'')+'" data-act="title">认可</button><button class="no '+(r.state==='reject'?'sel':'')+'" data-act="reject">不选</button><button class="tiny" data-act="open">'+(open?'收起':r.note?'有评语':'详情')+'</button>'+(done(i)?'<button class="tiny" data-act="pending">撤回</button>':'')+'</div>'+(open?'<div class="extra"><small>'+x.cat+'　'+esc(x.category)+'　·　'+esc(x.ref||x.kind)+'</small><p>'+esc(x.pick)+'</p>'+(x.body?'<details><summary>原导读 · 不参与本次通过</summary><p>'+esc(x.body)+'</p></details>':'')+'<input aria-label="评语" placeholder="可选，写一句喜欢或不喜欢的原因" value="'+esc(r.note)+'"></div>':'')+'</div>';
+ }).join('')||'<div id="empty">'+(completed===items.length?'本轮已看完，可以导出合并记录。':filter==='done'?'当前范围还没有已看标题。':'当前等级已看完。')+(level!=='both'?'<br><button id="both">返回 SS + S</button>':'')+'</div>';
+}
+function mark(i,state){
+ if(i<0||read(i).state===state)return;
+ historyStack.push([i,read(i)]);
+ logbook[items[i].id]={state,note:read(i).note};persist();
+ let pos=visible.indexOf(i);cur=visible[pos+1]??visible[pos-1]??-1;opened=-1;render();scrollToRow();
+}
+$('undo').onclick=()=>{let entry=historyStack.pop();if(!entry)return;let [i,r]=entry;logbook[items[i].id]={...r,note:read(i).note};persist();cur=i;opened=-1;if(items[i].grade!==level)level='both';if(filter!=='all')filter=done(i)?'done':'pending';render();scrollToRow()};
+document.querySelector('nav').addEventListener('click',e=>{
+ let b=e.target.closest('[data-filter]');if(!b)return;
+ if(b.parentElement.id==='filter')level=b.dataset.filter;else filter=b.dataset.filter;cur=opened=-1;render();scrollTo(0,0)
+});
+$('queue').onclick=e=>{
+ if(e.target.id==='both'){level='both';render();return}
+ let b=e.target.closest('[data-act]');if(!b)return;
+ let i=Number(b.closest('.line').dataset.i),a=b.dataset.act;
+ if(a==='open'){cur=i;opened=opened===i?-1:i;render();scrollToRow()}else mark(i,a)
+};
+$('queue').oninput=e=>{let i=Number(e.target.closest('.line').dataset.i);logbook[items[i].id]={state:read(i).state,note:e.target.value};persist()};
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.repeat||e.target.matches('input,textarea')||cur<0)return;
+ if(e.key==='1'||e.key==='2'){e.preventDefault();mark(cur,e.key==='1'?'title':'reject')}
+ if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();let j=visible.indexOf(cur)+(e.key==='ArrowDown'?1:-1);cur=visible[j]??cur;opened=-1;render();scrollToRow()}
+});
+$('out').onclick=()=>{
+ let reviews={...D.base};items.forEach((x,i)=>{if(done(i)||read(i).note)reviews[x.id]=read(i)});
+ let additions=D.additions.filter(x=>reviews[x.id]);
+ let url=URL.createObjectURL(new Blob([JSON.stringify({version:1,reviews,additions},null,2)],{type:'application/json'}));
+ let a=document.createElement('a');a.href=url;a.download='美号网-第03轮合并评审记录.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ $('msg').textContent='已生成合并记录，共 '+Object.keys(reviews).length+' 条，其中含上次的 86 条。';
+};
+render()
+</script></body></html>
