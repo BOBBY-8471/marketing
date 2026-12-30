@@ -1,4 +1,6 @@
 // Local prototype. Each operation is independent of DOM rendering.
+// J02.02 kept its IDs. Resolve earlier local additions and plans without rewriting saved history.
+const materialSub=(cat,sub)=>cat==='数字文化'&&sub==='方言与跨语言联想'?'方言与地域联想':sub;
 const WorkspaceStore = (() => {
   const key = 'meihao.workspace.4.5.v1';
   const blank = () => ({version:1, name:'运营员', added:[], marks:{}, events:[]});
@@ -8,7 +10,7 @@ const WorkspaceStore = (() => {
     if (saved) data = JSON.parse(saved);
     localStorage.setItem(key, JSON.stringify(data));
   } catch { issue = '当前浏览器无法持久保存数据'; }
-  const rows = () => [...data.added, ...catalog.items].map(row => ({...row, ...data.marks[row.id]}));
+  const rows = () => [...data.added, ...catalog.items].map(row => ({...row, ...data.marks[row.id],sub:materialSub(row.cat,row.sub)}));
   const persist = next => {
     if (!issue) localStorage.setItem(key, JSON.stringify(next));
     data = next;

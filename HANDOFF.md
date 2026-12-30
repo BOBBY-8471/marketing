@@ -1,8 +1,18 @@
 # V4.5 R04 开发交接
 
+## A02 话题营销 · 第三版试用
+
+- `workspace/agents/A02/config.json` 定义 H01 至 H07 和试用版摘要。运行时只使用 `AGENTS.md` 和 `skills/topic-marketing/SKILL.md` 两份业务正文。`review/`、试跑记录和原稿不进入会话。通过 `python -X utf8 -B tools/a01_workspace.py --check-topic` 校验版本。
+- A02 与 A01 共用第三版抽样、批次、模型连接、查重、调度与审核。前端以 `a02Versions` 保存快照。后端按 `/a02/` 路由选择岗位，记录写入 `.local/a02/`。七类 ABCD 每轮 28 条。检查 `node tests/topic.cjs`、`tests/a02_workspace_test.py` 和 `tests/a01_ui.py`。首轮 H01 用本机服务模块独立执行，工作台内手动回填了四条原文，详见[试跑记录](workspace/agents/A02/试跑/H01-同价取舍.md)。
+
+## A06 节日窗口
+
+- `dist/fourth.js` 的 `holidayCalendar` 负责 B01 的公历、农历、节气和浮动星期日期。日历数据按 `movable` 顺序保存月日，超出年份时略过未核实日期。`checkPlans` 按北京时间检查，共用调度锁并在写入会话时再次去重。以节日所在公历年和 B01 编号生成唯一键，元旦使用次年编号。任务只创建会话，不走 A01 的自动执行队列。
+- `dist/third.js` 和 `dist/third.css` 绘制 21 天时间轴，`dist/app.js` 在列表分页前排序。`dist/agents.js` 从内置节日资料获取策划、受众、时段与审核提醒。验证命令为 `node tests/holiday.cjs` 和 `python -X utf8 -B tests/holiday_ui.py`。
+
 ## 本机认证和今日素材
 
-- 管理端侧栏底部的认证入口由 `dist/agents.js` 管理。独立对话框可在批次和调度中打开，模型列表共享，模型选择和计划授权保持独立。静态预览不访问本机。旧服务只能检测已有模型，重启后才支持登录。
+- 管理端左下角、批次、单次会话和调度均以新标签页打开 `#/admin/cli`。`dist/agents.js` 将确认过的 mode 和 engine 保存在 `meihao.workspace.4.5.cli.v1`，通过 storage 事件同步，服务重启后按已保存信息核对。只保存连接元数据。直接打开认证页不会启动调度。
 - `local_studio.py` 的 `/cli/status`、`/cli/login` 和 `/cli/cancel` 只接受带工作台请求令牌的同源 POST 和空对象。`tools/cli_auth.py` 调用本机 Codex app-server 读取账号和启动浏览器授权，登录与生成共用运行锁。服务只返回脱敏身份，切换登录时清空已检测模型。自定义供应商配置不变。
 - 今日新增素材用会话编号和候选序号定位每条记录，`reviewCandidate` 复用去重和状态写入。「不入库」按原有已退回状态记录，不强制输入原因。来源会话里的详细退回流程保留。用 `tests/cli_auth_test.py`、`tests/fourth.cjs` 和 `tests/a01_ui.py` 验证。
 
@@ -10,7 +20,7 @@
 
 - 运行配置与已确认的业务正文分开。生成工具将四种标点规则同步到 `dist/a01-data.js`。使用 `python -X utf8 -B tools/a01_workspace.py --prepare X01 --format B` 创建单个工作空间供检查。
 - `dist/demand.js` 以分类 × 句式 × 轮次生成会话。批次参数在第一条记录的 batch 中，其他会话持有 batchId。快照文本按批准版本共享，案例按子会话冻结并在启动前校验。时间轴和执行历史以批次为单位，审核、入库以单条会话为单位。旧多标题会话按原结构展示。
-- `dist/fourth.js` 的调度器在打开的工作台内运行。计划按北京时间和 planId 防重，同源标签页支持 Web Locks 时串行检查。旧计划默认一轮，手动触发与自动创建不会自行调用 CLI。自动生成需单独选择模型并授权。刷新时已触发的计划只恢复报告查询。
+- `dist/fourth.js` 的调度器在打开的工作台内运行。计划按北京时间和 planId 防重，同源标签页支持 Web Locks 时串行检查。旧计划默认一轮，手动触发与自动创建不会自行调用 CLI。自动生成沿用默认模型并单独授权，保存后锁定当时的连接。刷新时已触发的计划只恢复报告查询。
 - `tools/a01_service.py` 的 /a01/start 接收 jobs、groups 和共享的 blocked 索引。每批持有一次服务锁，内部使用限制并发的线程池。每条会话启动独立的临时 Codex Thread。相同批次不能再次启动。批次目录内 batch.json 记录子会话 ID。批次状态只返回摘要，单个 ID 可加载完整事件记录。批内重复检查在提交时加锁。
 - 使用 `tests/a01_batch_test.py` 验证离线 36 条、并发冲突、取消和重启。`tests/a01_loopback.py` 使用真实 CLI 与隔离的本地模拟模型检查四个不同 Thread ID。`tests/a01_ui.py` 在隔离浏览器验证预览、刷新恢复、送审、评级和排期，不写入正式浏览器存储。
 
@@ -50,9 +60,9 @@
 ## 当前代码
 
 - dist/index.html 加载普通浏览器脚本，不需要打包构建。style.css、studio.css 分别包含原素材界面和工作台布局。icons.js、covers.js 包含自绘图标、插图与可下载 SVG。
-- catalog.js 为原始 654 条样本。store.js 和 app.js 保留第一版的标题、评价、历史、导出逻辑。旧领取数据仅用于追溯和归还。
+- catalog.js 内置 738 条样本。原 654 条保持不变，追加 A02 话题营销 H01 至 H07 共 84 条，均未预设评级。分类理解和原编号见 `A02业务原稿.md`。store.js 和 app.js 保留第一版的标题、评价、历史、导出逻辑。旧领取数据仅用于追溯和归还。
 - production.js、studio.js 负责双端路由、独立作品、草稿、领取、登记、企业知识。agents.js、demand.js 管理 7 组配置、会话快照、模型回填、校验、审核、商品录入。
-- local_studio.py 可选启动本机版。A01 使用 app-server 的 JSON 消息，其他岗位保留 exec 适配器。仅限本机测试。普通网页不访问本机服务。
+- local_studio.py 的批次与单次会话共用已检测的 Codex app-server 连接。/generate 在校验 mode、engine 后新建无业务工具的只读临时会话，以最后一条正文为结果。普通网页不访问本机服务。
 - 浏览器键 meihao.workspace.4.5.v1 保存原版 added、marks、events，meihao.workspace.4.5.production.r2 保存 works、docs、sessions、configs、log、stock。迁移按稳定 ID 去重，排除演示作品时需同步处理相关事件。
 
 ## 下阶段建议

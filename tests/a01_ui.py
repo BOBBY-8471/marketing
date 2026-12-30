@@ -1,4 +1,5 @@
 """Optional browser e2e. All HTTP handled by an offline fixture, no real model calls."""
+import json
 import sys
 import tempfile
 import threading
@@ -17,6 +18,13 @@ def test():
         gate = threading.Event()
         class PausingMock(MockAdapter):
             @staticmethod
+            def inspect_cli():
+                options = {'cli':dict(model='test-relay',provider=relay[0],effort='high')}
+                if auth['account']:
+                    options['openai']=dict(model='test-subscription',provider='openai',effort='high',authType='chatgpt')
+                return {**auth,'options':options}, []
+
+            @staticmethod
             def execute(tools, *args):
                 assert gate.wait(20)
                 if tools.task['补充要求']=='离线通跑':
@@ -30,6 +38,10 @@ def test():
 
         service = Service(threading.Lock(), Path(root), PausingMock)
         starts = []
+        modes = []
+        singles = []
+        relay = ['zhijing']
+        title_agents = 'A01 A02'
         auth = {'state':'idle', 'version':'offline', 'account':None}
         browser = pw.chromium.launch(headless=True)
         page = browser.new_page(viewport={'width': 1400, 'height': 920})
@@ -42,17 +54,25 @@ def test():
             elif request.method == 'POST':
                 assert request.headers['x-meihao-run']=='fixture'
                 try:
-                    if path in ('/cli/status','/cli/login','/cli/cancel'):
+                    if path == '/generate':
+                        _,_,mode,engine=service.connection(request.post_data_json)
+                        singles.append((mode,engine['provider']))
+                        data={'output':json.dumps([dict(title='离线单次会话标题',fmt='A',intro='测试导读',angle='测试角度')])}
+                    elif path in ('/cli/status','/cli/login','/cli/cancel'):
                         assert request.post_data_json == {}
                         if path == '/cli/login':
                             auth['state'] = 'pending'
+                            service.inspected = None
                         if path == '/cli/cancel':
                             auth['state'] = 'idle'
-                        data = auth
+                        data = dict(auth)
+                        if service.inspected:
+                            data['options']=service.inspected[0]['options']
                     else:
                         data = service.dispatch(path,request.post_data_json)
-                    if path == '/a01/start':
+                    if path in ('/a01/start','/a02/start'):
                         starts.append(data)
+                        modes.append(request.post_data_json['mode'])
                     route.fulfill(json=data)
                 except ValueError as e:
                     route.fulfill(status=422,json={'error':str(e)})
@@ -62,10 +82,13 @@ def test():
                     route.fulfill(status=404)
                 elif f.name=='index.html':
                     route.fulfill(content_type='text/html; charset=utf-8',
-                         body=f.read_text(encoding='utf8').replace('</head>','<meta name="meihao-run" content="fixture"><meta name="meihao-cli-auth" content="1"></head>'))
+                         body=f.read_text(encoding='utf8').replace('</head>',
+                              '<meta name="meihao-run" content="fixture"><meta name="meihao-cli-auth" content="1">'
+                              '<meta name="meihao-cli-text" content="1">'
+                              f'<meta name="meihao-title-agents" content="{title_agents}"></head>'))
                 else:
                     route.fulfill(path=f)
-        page.route('**/*', mock)
+        page.context.route('**/*', mock)
         page.set_default_timeout(5000)
         page.on('pageerror',lambda err: errors.append(str(err)))
         def click(action, arg=None):
@@ -76,36 +99,43 @@ def test():
                 page.screenshot(path=str(Path(tempfile.gettempdir()) / ('a01-v45-review-'+name+'.png')))
         try:
             page.goto(URL+'#/admin/agents')
-            page.locator('#cliIndicator').get_by_text('OpenAI 未登录').wait_for()
-            click('cliOpen')
-            click('cliLogin')
-            page.locator('#cliDialog').get_by_text('等待授权').wait_for()
-            page.reload()
-            page.locator('#cliIndicator').get_by_text('等待授权').wait_for()
-            click('cliOpen')
-            click('cliCancel')
-            page.locator('#cliDialog').get_by_role('button',name='登录 ChatGPT',exact=True).wait_for()
-            click('cliLogin')
-            page.locator('#cliDialog').get_by_text('等待授权').wait_for()
+            page.locator('#cliIndicator').get_by_text('未设置连接').wait_for()
+            with page.context.expect_page() as new_tab:
+                click('cliOpen')
+            settings = new_tab.value
+            settings.on('pageerror',lambda err:errors.append(str(err)))
+            settings.set_default_timeout(6000)
+            settings.wait_for_url(URL+'#/admin/cli')
+            assert page.url==URL+'#/admin/agents'
+            def choose(mode):
+                settings.locator('input[name=cliMode][value="'+mode+'"]').check()
+                settings.locator('[data-action=cliSave]').click()
+                settings.get_by_text('当前默认',exact=True).wait_for()
+            settings.locator('[data-action=cliLogin]').click()
+            settings.locator('#cliIndicator').get_by_text('等待授权').wait_for()
+            settings.reload()
+            settings.locator('[data-action=cliCancel]').click()
+            settings.locator('[data-action=cliLogin]').click()
+            settings.locator('#cliIndicator').get_by_text('等待授权').wait_for()
             auth.update(state='idle',account={'type':'chatgpt','label':'ChatGPT · a***@e***'})
-            page.locator('#cliDialog').get_by_text('ChatGPT 已登录').wait_for()
-            page.locator('#cliDialog .cliModel').wait_for()
+            choose('openai')
+            page.locator('#cliIndicator').get_by_text('OpenAI 订阅').wait_for()
             assert not starts
-            snap('cli')
-            click('cliClose')
+            if '--images' in sys.argv:
+                settings.screenshot(path=str(Path(tempfile.gettempdir())/'a01-v45-review-cli.png'))
+            settings.reload()
+            settings.locator('input[value=openai]:checked').wait_for()
+            settings.set_viewport_size({'width':390,'height':740})
+            assert settings.locator('#cliBody').evaluate('e=>e.scrollWidth<=e.clientWidth')
+            settings.close()
             page.set_viewport_size({'width':1250,'height':560})
             footer=page.locator('.cliFooter').bounding_box()
             assert abs(footer['y']+footer['height']-560)<2
             click('group','风格中心')
             assert page.locator('.cliFooter').bounding_box()==footer
             snap('cli-small')
-            page.set_viewport_size({'width':390,'height':740})
-            page.locator('#top [data-action=menu]').click()
-            click('cliOpen')
-            page.locator('#cliDialog .cliModel').wait_for()
-            assert page.locator('#cliDialog').evaluate('e=>e.scrollWidth<=e.clientWidth')
-            snap('cli-mobile')
-            click('cliClose')
+            page.reload()
+            page.locator('#cliIndicator').get_by_text('OpenAI 订阅').wait_for(state='attached')
             page.set_viewport_size({'width':1400,'height':920})
             click('setup','A01')
             assert page.locator('#rounds').input_value()=='1'
@@ -121,10 +151,9 @@ def test():
             snap('new')
             page.locator('#runForm button.primary').click()
             assert page.locator('#batchRows .batchRow').count()==4
-            assert page.locator('#a01Mode').input_value()==''
+            assert 'OpenAI 订阅' in page.locator('#batchControls').inner_text()
+            assert page.locator('#a01Mode,[data-action=a01Check]').count()==0
             assert len(starts)==0
-            click('a01Check')
-            page.select_option('#a01Mode','cli')
             snap('debug')
             click('a01Start')
             page.locator('#batchProgress').get_by_text('运行中',exact=True).wait_for()
@@ -176,8 +205,13 @@ def test():
                 click('go','agents')
             page.goto(URL+'#/admin/schedule')
             click('planEdit')
-            page.select_option('#planAgentId','A02')
+            page.select_option('#planAgentId','A05')
             assert page.locator('#planCount').count()==1
+            page.select_option('#planAgentId','A02')
+            assert page.locator('#planCount').count()==0
+            assert page.locator('#planSub').input_value()=='同价取舍'
+            page.select_option('#planSub','*')
+            assert '28 个独立会话' in page.locator('#demandEstimate').inner_text()
             page.select_option('#planAgentId','A01')
             page.select_option('#planSub','*')
             page.select_option('#planTrigger','auto')
@@ -197,14 +231,15 @@ def test():
             page.select_option('#planTrigger','generate')
             page.fill('#planTime','00:00')
             page.fill('#planGuide','认证时保留表单')
-            page.locator('#planEngine [data-action=cliOpen]').click()
-            page.locator('#cliDialog .cliModel').wait_for()
-            click('cliClose')
+            with page.context.expect_page() as new_tab:
+                page.locator('#planEngine [data-action=cliOpen]').click()
+            settings=new_tab.value
+            choose('cli')
+            page.locator('#planEngine').get_by_text('zhijing / test-relay').wait_for()
+            settings.close()
             assert page.locator('#planGuide').input_value()=='认证时保留表单'
-            assert page.locator('#planMode').input_value()==''
             assert not page.locator('#planAuthorize').is_checked()
-            click('planDetect')
-            page.select_option('#planMode','cli')
+            assert not page.locator('#planMode').count()
             page.locator('#planForm button.primary').click()
             assert page.locator('#planForm').count()==1
             page.locator('#planAuthorize').check()
@@ -216,8 +251,6 @@ def test():
             assert len(list(Path(root).glob('*/workspace')))==5
             assert len(starts)==2
             page.locator('.planLine').filter(has_text='全部九类').get_by_text('查看批次').click()
-            click('a01Check')
-            page.select_option('#a01Mode','cli')
             click('a01Start')
             page.locator('#batchProgress').get_by_text('已产出 36 / 36 条').wait_for(timeout=30000)
             assert len(starts)==3 and starts[-1]['count']==36
@@ -225,7 +258,9 @@ def test():
             snap('full')
             click('close')
             click('go','executions')
-            assert page.locator('.planLine').count()==2
+            # A06 window tasks also appear here, depending on the Beijing date.
+            assert page.locator('.planLine').filter(has_text='A01 需求营销').count()==2
+            assert page.locator('.planLine').filter(has_not_text='A06 节日营销').count()==2
             click('go','leads')
             assert page.locator('#dayList .dailyRow').count()==41
             assert page.locator('#dayList .dailyRow').filter(has_text='通跑').count()==36
@@ -240,8 +275,54 @@ def test():
             assert page.locator('#dayList .dailyRow').count()==40
             assert page.locator('#dayList').get_by_text(title,exact=True).count()==0
             assert page.locator('#dayList .leadActions').count()==39
+            click('go','agents')
+            title_agents = 'A01'
+            page.reload()
+            click('setup','A02')
+            assert page.locator('#scope').input_value()=='同价取舍'
+            assert page.locator('#scope option').count()==8
+            page.locator('#runForm button.primary').click()
+            assert page.locator('#batchRows .batchRow').count()==4
+            assert len(starts)==3
+            assert '尚未加载 A02' in page.locator('#batchControls').inner_text()
+            assert not page.locator('[data-action=a01Start]').count()
+            title_agents = 'A01 A02'
+            page.reload()
+            page.locator('#stage').get_by_text('查看批次').first.click()
+            click('a01Start')
+            page.locator('#batchProgress').get_by_text('已产出 4 / 4 条').wait_for(timeout=15000)
+            assert len(starts)==4 and starts[-1]['count']==4
+            assert len(list((Path(root)/'a02').glob('*/workspace')))==4
+            page.reload()
+            page.locator('#stage').get_by_text('查看批次').first.click()
+            page.locator('#batchRows button').first.click()
+            assert '话题营销研究员' in page.locator('#demandDetail').text_content()
+            assert '需求营销研究员' not in page.locator('#demandDetail').text_content()
+            click('a01Log')
+            page.locator('#a01Progress').get_by_text('4 次工具调用',exact=False).wait_for()
+            click('close')
+            click('go','leads')
+            assert page.locator('#dayList .dailyRow').filter(has_text='话题营销 · 同价取舍').count()==4
+            assert modes==['openai','cli','cli','cli'], modes
+            service.inspected=None
+            page.reload()
+            page.locator('#cliIndicator').get_by_text('zhijing').wait_for()
+            click('go','agents')
+            click('setup','A05')
+            page.select_option('#amount','1')
+            page.select_option('#expression','A')
+            page.locator('#runForm button.primary').click()
+            assert 'zhijing / test-relay' in page.locator('#singleCli').inner_text()
+            click('localRun')
+            page.locator('#modal').get_by_text('离线单次会话标题',exact=True).wait_for()
+            assert singles==[('cli','zhijing')]
+            relay[0]='another-relay'
+            service.inspected=None
+            page.reload()
+            page.locator('#cliIndicator').get_by_text('连接已变化').wait_for()
+            assert len(starts)==4
             assert not errors, errors
-            print('PASS · browser batch 4+1+36, reload, approval, SS, schedule, 41 results, 2 planned batches')
+            print('PASS · CLI tabs, subscription and relay, A01 4+1+36, A02 4, single A05, reload, review, SS, schedule')
         finally:
             if errors:
                 print(errors)

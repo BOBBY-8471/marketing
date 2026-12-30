@@ -32,7 +32,7 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         incoming = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        actions = cases(self.server.title)
+        actions = cases(self.server.title) if self.server.title else []
         step = len(self.server.requests)
         self.server.requests.append(incoming)
         if step > len(actions):
@@ -93,6 +93,16 @@ def run_form(fmt):
                 engine = client.start(tools.role)
                 assert engine['provider'] == 'a01_test'
                 client.run(tools, event)
+            if fmt == 'A':
+                server.title = None
+                batch_requests, server.requests = server.requests, []
+                with codex.Client(command+disabled, path, time.monotonic()+45, stop, env) as single:
+                    assert single.start('只返回正文',engine['model'],text_only=True)==engine
+                    assert single.run(None,event,prompt='单次生成离线测试')=='已提交'
+                assert len(server.requests)==1
+                assert not any(t.get('name') in {k for k,_ in cases(title)} for t in server.requests[0]['tools'])
+                server.requests = batch_requests
+                print('PASS · single text generation, same local provider, no title tools')
         finally:
             server.shutdown()
             if server.requests:

@@ -43,12 +43,19 @@ function actions(i){
 }
 function showRows(){
  filtered=store.filter(materialRows(),q);
+ if(view==='library'&&q.cat==='年度节点'&&q.annualGroup){
+  const subs=annualCalendar.subs(q.annualGroup);
+  filtered=filtered.filter(i=>subs.includes(i.sub));
+ }
+ const live=liveMaterialSubs();
+ const priority=i=>live.includes(i.sub)&&!['差','退回'].includes(i.rating)?live.indexOf(i.sub):live.length;
+ if(live.length)filtered.sort((a,b)=>priority(a)-priority(b));
  if(q.status==='今日领取'||q.status==='我的领取'||q.status==='已领取')filtered.sort((a,b)=>b.time.localeCompare(a.time));
  if($('matches'))$('matches').textContent=filtered.length+' 条';
  const count=filtered.length, pages=Math.max(1,Math.ceil(count/limit));
  page=Math.min(page,pages);
  visible=filtered.slice((page-1)*limit,page*limit);
- const title=i=>button('detail',esc(i.title),'title',i.id);
+ const title=i=>button('detail',(priority(i)<live.length?'<span class="holidayPin">置顶</span>':'')+esc(i.title),'title',i.id);
  const selectAll='<input type="checkbox" id="all" aria-label="选择本页">';
  $('list').innerHTML=count?(cards?`<div class="cardlist">${visible.map(i=>`<article><div>${check(i)}${tag(i)}${esc(i.sub)}<span class="spacer"></span>${gradeChip(i)}</div>${title(i)}<div>${fmt(i)}<span class="spacer"></span>${actions(i)}</div></article>`).join('')}</div>`:
  `<table><thead><tr><th>${selectAll}</th><th>营销标题</th><th>一级分类</th><th>二级分类</th><th>表达形式</th><th>评级</th><th>操作</th></tr></thead><tbody>${visible.map(i=>`<tr class="${selected.has(i.id)?'checked':''}"><td>${check(i)}</td><td>${title(i)}</td><td>${tag(i)}</td><td>${esc(i.sub||'—')}</td><td>${fmt(i)}</td><td>${gradeChip(i)}</td><td>${actions(i)}</td></tr>`).join('')}</tbody></table>`):

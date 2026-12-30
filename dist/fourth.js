@@ -8,6 +8,116 @@ const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5));
 const pad2=n=>String(n).padStart(2,'0');
 const dayLabel=()=>new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Shanghai'}).format(new Date())+' · 北京时间';
 const weekday=day=>new Date(day+'T00:00:00Z').getUTCDay();
+
+// B01 uses Beijing civil dates, including the seven days before the holiday.
+// Dates from 香港天文台 公曆與農曆日期對照表 (UTC+8), one row per Gregorian year.
+// https://www.hko.gov.hk/tc/gts/time/calendar/text/files/T2027c.txt (replace the year).
+const holidayCalendar=(()=>{
+ const movable=['除夕','春节','迎财神','中秋节','重阳节','元宵节','二月二龙抬头','七夕节','立春','春分','小满','秋分','冬至'];
+ const almanac={
+  2023:'0121 0122 0126 0929 1023 0205 0221 0822 0204 0321 0521 0923 1222',
+  2024:'0209 0210 0214 0917 1011 0224 0311 0810 0204 0320 0520 0922 1221',
+  2025:'0128 0129 0202 1006 1029 0212 0301 0829 0203 0320 0521 0923 1221',
+  2026:'0216 0217 0221 0925 1018 0303 0320 0819 0204 0320 0521 0923 1222',
+  2027:'0205 0206 0210 0915 1008 0220 0309 0808 0204 0321 0521 0923 1222',
+  2028:'0125 0126 0130 1003 1026 0209 0226 0826 0204 0320 0520 0922 1221',
+  2029:'0212 0213 0217 0922 1016 0227 0316 0816 0203 0320 0521 0923 1221',
+  2030:'0202 0203 0207 0912 1005 0217 0305 0805 0204 0320 0521 0923 1222',
+  2031:'0122 0123 0127 1001 1024 0206 0222 0824 0204 0321 0521 0923 1222',
+  2032:'0210 0211 0215 0919 1012 0225 0313 0812 0204 0320 0520 0922 1221',
+  2033:'0130 0131 0204 0908 1001 0214 0302 0801 0203 0320 0521 0923 1221',
+  2034:'0218 0219 0223 0927 1020 0305 0321 0820 0204 0320 0521 0923 1222',
+  2035:'0207 0208 0212 0916 1009 0222 0311 0810 0204 0321 0521 0923 1222',
+  2036:'0127 0128 0201 1004 1027 0211 0228 0828 0204 0320 0520 0922 1221',
+  2037:'0214 0215 0219 0924 1017 0301 0318 0817 0203 0320 0521 0923 1221',
+  2038:'0203 0204 0208 0913 1007 0218 0307 0807 0204 0320 0521 0923 1222',
+  2039:'0123 0124 0128 1002 1026 0207 0224 0826 0204 0321 0521 0923 1222',
+  2040:'0211 0212 0216 0920 1014 0226 0314 0814 0204 0320 0520 0922 1221',
+  2041:'0131 0201 0205 0910 1003 0215 0303 0803 0203 0320 0520 0922 1221',
+ };
+ const fixed={'元旦':'0101','妇女节':'0308','世界电信和信息社会日':'0517','情人节':'0214','平安夜':'1224','圣诞节':'1225',
+  '518':'0518','520':'0520','6月6日':'0606','8月8日':'0808','9月9日':'0909','10月10日':'1010','双十一':'1111'};
+ const shift=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+ const distance=(a,b)=>(Date.parse(b)-Date.parse(a))/86400000;
+ const cache=new Map();
+ function year(y){
+  if(cache.has(y))return cache.get(y);
+  const nth=(month,dow,n)=>month+pad2(1+(dow-weekday(y+'-'+month+'-01')+7)%7+7*(n-1));
+  const dates={...fixed,'母亲节':nth('05',0,2),'父亲节':nth('06',0,3),'感恩节':nth('11',4,4)};
+  almanac[y]?.split(' ').forEach((md,i)=>dates[movable[i]]=md);
+  const result=[];
+  const seen=new Set();
+  for(const record of catalog.items){
+   if(!record.id.startsWith('R02-B01.')||seen.has(record.sub))continue;
+   const sub=record.sub,md=dates[sub];
+   if(!md)continue; // Never substitute a different year's lunar or solar term dates.
+   seen.add(sub);
+   const day=y+'-'+md.slice(0,2)+'-'+md.slice(2);
+   const code=record.id.split('-')[1];
+   result.push({sub,code,day,start:shift(day,-7),key:'A06-'+y+'-'+code});
+  }
+  result.sort((a,b)=>a.day.localeCompare(b.day));
+  cache.set(y,result);
+  return result;
+ }
+ function around(day){
+  const y=Number(day.slice(0,4));
+  return [...year(y-1),...year(y),...year(y+1)];
+ }
+ const active=day=>around(day).filter(h=>h.start<=day&&day<=h.day);
+ const pending=(db,day)=>active(day).filter(h=>!db.sessions.some(s=>s.holiday?.key===h.key));
+ function create(){
+  let created=0;
+  store.sync();
+  prod.transact((db,time)=>{
+   const today=store.today(time);
+   // Recheck the latest stored sessions inside the same write, even after a late wake-up.
+   const items=pending(db,today).map(h=>{
+    const guide='为'+h.sub+'补库。北京时间营销窗口为 '+h.start+' 00:00 至 '+h.day+' 24:00，节日当天是 '+h.day+'。'+
+     '围绕不同创意选合适的句式。在导读中写明适合的发布阶段，在切入点写明内容做法。当天用语只用于当天稿，数字和谜底须核对。';
+    const s=makeSession(agent('A06'),h.sub,3,'ABCD',guide);
+    s.checks.unshift('节日自动补库 · '+h.start+' 00:00 至 '+h.day+' 24:00（北京）');
+    return {...s,id:'S-'+h.key,holiday:h,time,by:'节日营销',planId:h.key,planDay:h.start,plannedAt:'00:00',
+     trigger:'窗口自动',status:'待生成'};
+   });
+   db.sessions.unshift(...items);
+   created=items.length;
+  });
+  return created;
+ }
+ return {year,around,active,pending,create,shift,distance,covered:y=>!!almanac[y]};
+})();
+
+// B02 is a display/selection aid. Its estimated windows never enter the job queue.
+const annualCalendar=(()=>{
+ const {shift,covered}=holidayCalendar;
+ function season(y){
+  if(!covered(y))return null;
+  const spring=holidayCalendar.year(y).find(h=>h.sub==='春节')?.day;
+  if(!spring)return null;
+  // Inclusive 30-day periods: prize purchasing first, then spending through Lantern Festival.
+  const groups=[['企业年会',-45],['年终奖金',-15]].map(([name,offset])=>({
+   name,start:shift(spring,offset),end:shift(spring,offset+29)
+  }));
+  return {year:y,spring,groups};
+ }
+ function current(day){
+  const y=Number(day.slice(0,4)),s=season(y);
+  if(s&&day<=s.groups[1].end)return s;
+  const next=season(y+1);
+  if(s)return next;
+  return next&&day>=next.groups[0].start?next:null;
+ }
+ function subs(name){
+  return [...new Set(catalog.items.filter(i=>i.cat==='年度节点'&&i.group===name).map(i=>i.sub))];
+ }
+ function active(day){
+  const group=current(day)?.groups.find(g=>g.start<=day&&day<=g.end);
+  return group?subs(group.name):[];
+ }
+ return {season,current,subs,active};
+})();
+
 const plans=()=>prod.db.plans||[];
 const findPlan=id=>plans().find(p=>p.id===id);
 function applies(p,day){
@@ -22,7 +132,7 @@ function launchPlan(id,automatic=false){
  prod.transact((d,iso)=>{
   const day=store.today(iso),p=d.plans?.find(p=>p.id===id);
   if(!p?.enabled||!applies(p,day)||hasRun(d,p,day)||automatic&&(!p.auto||hhmm(iso)<p.at))return;
-  if(p.agent==='A01'){
+  if(titleEnabled(p.agent)){
    created=demandCreate(d,iso,demandPlan(p),{by:automatic?'自动调度':nameOf(),planId:p.id,planDay:day,plannedAt:p.at,trigger:automatic?'自动':'手动'});
    return;
   }
@@ -41,7 +151,7 @@ function eventsFor(day,now){
  }));
  for(const p of plans()){
   if(p.enabled&&applies(p,day)&&!hasRun(prod.db,p,day))
-   items.push({agent:p.agent,sub:scopeName(p.sub),at:p.at,status:p.at<=now?'待触发':'待运行',pid:p.id});
+   items.push({agent:p.agent,sub:scopeName(p.sub,p.agent),at:p.at,status:p.at<=now?'待触发':'待运行',pid:p.id});
  }
  return items.sort((x,y)=>x.at.localeCompare(y.at));
 }
@@ -197,12 +307,12 @@ function plannerPage(){
  const rows=list.map(p=>{
   const first=hasRun(prod.db,p,day),s=first?.batchId?getBatch(first.batchId):first,active=applies(p,day),expired=p.repeat==='仅一次'&&p.date<day;
   const state=!p.enabled?'已暂停':s?sessionState(s):expired?'已过期':!active?'未到日期':p.at<=now?'待触发':'待运行';
-  return '<div class="row planLine"><div class="planTime"><b>'+p.at+'</b><small>'+p.repeat+'</small></div><div class="grow"><strong>'+p.agent+' · '+agent(p.agent).cat+'　'+esc(scopeName(p.sub))+'</strong>'+
+  return '<div class="row planLine"><div class="planTime"><b>'+p.at+'</b><small>'+p.repeat+'</small></div><div class="grow"><strong>'+p.agent+' · '+agent(p.agent).cat+'　'+esc(scopeName(p.sub,p.agent))+'</strong>'+
    '<div class="subtitle">'+p.date+(p.repeat==='仅一次'?'':' 起')+' · '+(p.execution?'自动生成 · '+esc(p.execution.engine.model):p.auto?'自动创建会话':'手动触发')+' · '+esc(planSummary(p))+(s?.items?' · 已产出 '+s.results.length+' / '+s.count:'')+'</div></div>'+pill(state)+
    '<div class="planButtons">'+(s?rowActions(s.items?'查看批次':'查看会话',s.id):active&&p.enabled?button('planRun','立即触发','take',p.id):'')+
    button('planEdit','编辑','link',p.id)+button('planSwitch',p.enabled?'暂停':'启用','link',p.id)+button('planRemove','删除','link',p.id)+'</div></div>';
  }).join('');
- return '<section class="panel section"><div class="line"><h2>Agent 调度</h2><span class="subtitle">'+dayLabel()+'</span></div><div class="dayNote">自动触发需要打开工作台，当天错过的任务会补建。只有单独授权的 A01 计划会自动调用选定模型。</div>'+
+ return '<section class="panel section"><div class="line"><h2>Agent 调度</h2><span class="subtitle">'+dayLabel()+'</span></div><div class="dayNote">自动触发需要打开工作台，当天错过的任务会补建。只有单独授权的标题批次计划会自动调用选定模型。</div>'+
  (rows||blankBox('还没有任务计划',button('planEdit','创建第一条调度','btn','')))+'</section>'+
  '<section class="panel section"><div class="line"><h2>按 Agent 快速排期</h2></div><div class="quickPlans">'+profiles.map((a,i)=>button('planAgent','<span style="color:'+colors[i]+'">'+icon(catIcons[i],18)+'</span>'+a.cat+icon('plus',14),'btn',a.id)).join('')+'</div></section>';
 }
@@ -210,44 +320,35 @@ function demandPlan(p){
  return demandOptions({...p,fmt:p.fmt||'ABCD',rounds:p.rounds||1,concurrency:p.concurrency||2});
 }
 function planSummary(p){
- if(p.agent!=='A01')return p.count+' 条';
+ if(!titleEnabled(p.agent))return p.count+' 条';
  const opt=demandPlan(p);
  return (p.rounds?'':'旧计划按一轮预览 · ')+opt.fmt+' · '+opt.rounds+' 轮 · '+opt.count+' 条 · 并发上限 '+opt.concurrency;
 }
 function planScope(id,sub){
- if(id==='A01')return demandScope('planSub',sub);
+ if(titleEnabled(id))return demandScope('planSub',sub,id);
  const a=agent(id);
- return id==='A04'?'<span>完整故事</span>':select('planSub','二级分类',sublist(a.cat),sub,false);
+ return id==='A04'?'<span>完整故事</span>':select('planSub','二级分类',sublist(a.cat),materialSub(a.cat,sub),false);
 }
 function planAmount(p){
- if(p.agent==='A01')return '';
+ if(titleEnabled(p.agent))return '';
  return '<div><div class="planLabel">每次条数</div>'+select('planCount','每次条数',[1,2,3,4,6,8,10,12].map(n=>[n,n+' 条']),p.count,false)+'</div>';
 }
 function planTriggerField(p){
- const choices=[['manual','手动触发'],['auto',p.agent==='A01'?'到点创建批次，手动生成':'到点自动创建会话']];
- if(p.agent==='A01'&&viaLocal)choices.push(['generate','到点自动生成（需授权）']);
+ const choices=[['manual','手动触发'],['auto',titleEnabled(p.agent)?'到点创建批次，手动生成':'到点自动创建会话']];
+ if(titleEnabled(p.agent)&&viaLocal)choices.push(['generate','到点自动生成（需授权）']);
  return select('planTrigger','触发方式',choices,p.auto?(p.execution&&viaLocal?'generate':'auto'):'manual',false);
 }
 function planEngineControls(){
  if(val('planTrigger')!=='generate')return '';
- return '<div class="buttons">'+button('planDetect',cliModels?'重新检测本机模型':'检测本机模型','btn')+cliAuthLink()+'</div>'+
-  '<div id="planConsent">'+(cliModels?cliModelSelect('planMode','自动生成使用的模型')+
-  '<div class="hint"><label><input type="checkbox" id="planAuthorize"> 允许此计划每次到点向选定模型发送各会话的岗位、技能、任务和案例，消耗相应额度。当天已过点会立即执行。</label></div>':'')+'</div>';
-}
-async function detectPlanModel(b){
- const form=$('planForm');
- if(!viaLocal||!$('planConsent')||b.disabled)return;
- b.disabled=true;b.textContent='正在检测连接…';
- try{await checkDemandEngine()}
- catch(err){if(form===$('planForm'))errorMessage(err)}
- finally{b.disabled=false;b.textContent=cliModels?'重新检测本机模型':'检测本机模型'}
+ return '<div id="planConsent">'+cliSummary()+(activeCli()?
+  '<div class="hint"><label><input type="checkbox" id="planAuthorize"> 允许此计划到点使用上述模型自动生成并消耗额度。后续更换默认连接不会更改此计划。当天已过点会立即执行。</label></div>':'')+'</div>';
 }
 function planDialog(id='',seed='A01',at='09:00'){
  const p=findPlan(id)||{agent:seed,at,date:store.today(),repeat:'每天',count:seed==='A04'?1:3};
  const pick=(label,html)=>'<div><div class="planLabel">'+label+'</div>'+html+'</div>';
  dialog(id?'编辑调度':'新建调度','<form id="planForm" data-id="'+esc(id)+'">'+
   '<div class="fields">'+pick('Agent',select('planAgentId','Agent',profiles.map(a=>[a.id,a.id+' '+a.cat]),p.agent,false))+pick('任务方向','<div id="planScope">'+planScope(p.agent,p.sub)+'</div>')+'</div>'+
-  '<div id="planExtra">'+(p.agent==='A01'?demandFields(p):'')+'</div>'+
+  '<div id="planExtra">'+(titleEnabled(p.agent)?demandFields(p):'')+'</div>'+
   '<div class="fields">'+pick('开始日期','<input aria-label="开始日期" id="planDate" type="date" required value="'+p.date+'">')+pick('北京时间','<input aria-label="北京时间" id="planTime" type="time" required value="'+p.at+'">')+'</div>'+
   '<div class="fields">'+pick('重复',select('planRepeat','重复',['仅一次','每天',['工作日','工作日（周一至周五）']],p.repeat,false))+
   pick('触发方式','<div id="planTriggerWrap">'+planTriggerField(p)+'</div>')+'</div>'+
@@ -259,13 +360,13 @@ function planDialog(id='',seed='A01',at='09:00'){
 }
 function savePlan(id){
  const plan={agent:val('planAgentId'),sub:val('planSub'),date:val('planDate'),at:val('planTime'),repeat:val('planRepeat'),count:Number(val('planCount')),guide:val('planGuide'),auto:val('planTrigger')!=='manual',fmt:'',execution:null};
- if(plan.agent==='A01'){
+ if(titleEnabled(plan.agent)){
   Object.assign(plan,readDemandOptions());
   if(val('planTrigger')==='generate'){
-   const mode=val('planMode'),engine=cliModels?.[mode];
-   if(!viaLocal||!engine||!$('planAuthorize')?.checked)throw Error('请选择模型并确认本计划的自动生成授权');
+   const {mode,engine}=activeCli()||{};
+   if(!viaLocal||!engine||!$('planAuthorize')?.checked)throw Error('请设置默认连接并确认本计划的自动生成授权');
    if(prod.issue||store.issue)throw Error('临时存储模式无法启用自动生成');
-   plan.execution={mode,engine,versions:a01Release.versions};
+   plan.execution={mode,engine,versions:titleWorkspaces[plan.agent].release.versions};
   }
  }
  if(plan.agent==='A04'&&!plan.guide)throw Error('请提供故事原文和出处');
@@ -301,7 +402,8 @@ function enqueuePlan(first,plan){
    }
    const info=await checkDemandEngine(),e=info.options[auth.mode];
    if(!e||['model','effort','provider'].some(k=>e[k]!==auth.engine[k])||
-      ['AGENTS','SKILL'].some(k=>auth.versions?.[k]!==a01Release.versions[k]))throw Error('模型或岗位技能已变更');
+      (auth.engine.authType&&auth.engine.authType!==e.authType)||
+      ['AGENTS','SKILL'].some(k=>auth.versions?.[k]!==titleWorkspaces[plan.agent].release.versions[k]))throw Error('模型或岗位技能已变更');
    if(!current())return;
    await startDemandBatch(id,auth.mode,e);
   }catch(err){
@@ -309,7 +411,7 @@ function enqueuePlan(first,plan){
     const s=d.sessions.find(x=>x.batchId===id&&x.batch);
     if(s&&s.status!=='运行中')s.batch.error='自动生成未启动，请手动检查。'+err.message;
    });
-   demandPaint(id);notify('请在 A01 批次中查看自动生成状态');
+   demandPaint(id);notify('请在 '+plan.agent+' 批次中查看自动生成状态');
   }
  });
 }
@@ -334,7 +436,6 @@ document.addEventListener('click',e=>{
     dialog('示例任务','<h3>'+aid+' · '+agent(aid).cat+' · '+at+'</h3><p>仅供查看排期效果，没有执行或消耗模型额度。</p>'+button('examplePlan','前往调度管理','btn primary',id));break;
    }
    case 'examplePlan':go('schedule');planDialog('',...id.split('|'));break;
-   case 'planDetect':detectPlanModel(b);break;
    case 'planAgent':planDialog('',id);break;
    case 'planEdit':planDialog(id);break;
    case 'planSwitch':prod.transact(d=>{const p=d.plans.find(p=>p.id===id);p.enabled=!p.enabled});renderToday();checkPlans();break;
@@ -359,7 +460,7 @@ modal.addEventListener('change',e=>{
   const agent=e.target.value,p={agent,count:agent==='A04'?1:3};
   $('planScope').innerHTML=planScope(agent,'');
   $('planGuideLabel').textContent=agent==='A04'?'故事原文与出处':'补充要求（选填）';
-  $('planExtra').innerHTML=agent==='A01'?demandFields(p):'';
+  $('planExtra').innerHTML=titleEnabled(agent)?demandFields(p):'';
   $('planAmount').innerHTML=planAmount(p);
   $('planTriggerWrap').innerHTML=planTriggerField(p);
  }
@@ -380,7 +481,8 @@ function checkPlans(exclusive=false){
  try{
   const t=Date.now(),day=store.today(t),now=hhmm(t);
   const dueNow=due(prod.db,day,now);
-  if(dueNow.length&&exclusive!==true&&globalThis.navigator?.locks){
+  const holidayDue=holidayCalendar.pending(prod.db,day).length;
+  if((dueNow.length||holidayDue)&&exclusive!==true&&globalThis.navigator?.locks){
    // Serialize same-origin tabs while checking and committing the day's slots.
    navigator.locks.request('meihao-v45-daily',()=>{prod.sync();checkPlans(true)}).catch(()=>notify('调度检查失败，请刷新工作台'));
    return;
@@ -393,7 +495,15 @@ function checkPlans(exclusive=false){
    const saved=findPlan(p.id);
    if(first.batchId&&saved.execution)enqueuePlan(first,saved);
   }
-  if(created){exampleMode=false;notify('已自动创建 '+created+' 项任务')}
+  const holidayCount=holidayDue?holidayCalendar.create():0;
+  created+=holidayCount;
+  if(created){
+   exampleMode=false;
+   notify(holidayCount===created?'已创建 '+holidayCount+' 项 A06 节日补库任务，待确认生成':'已自动创建 '+created+' 项任务');
+   if(view==='runs'&&admin)adminPage();
+  }
+  const midnight=!!lastDay&&day!==lastDay;
+  if(view==='library'&&((q.cat==='节日营销'&&(holidayCount||midnight))||(q.cat==='年度节点'&&midnight)))refreshHolidayLibrary(midnight);
   if(admin&&dayViews.includes(view)){
    if(created||lastDay&&day!==lastDay||view==='schedule'&&lastMinute!==now)renderToday();
    else if(view==='timeline'&&lastMinute!==now){
@@ -407,5 +517,11 @@ function checkPlans(exclusive=false){
 }
 function startPlanner(){
  checkPlans();setInterval(checkPlans,15000);
+ // Wake at the actual Beijing boundary as well as on the normal polling cycle.
+ function nextMidnight(){
+  const now=Date.now(),tomorrow=holidayCalendar.shift(store.today(now),1);
+  setTimeout(()=>{checkPlans();nextMidnight()},Date.parse(tomorrow+'T00:00:00+08:00')-now);
+ }
+ nextMidnight();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkPlans()});
 }

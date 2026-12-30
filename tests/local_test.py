@@ -1,6 +1,5 @@
 import unittest
 import sys
-from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -13,21 +12,35 @@ class AdapterTest(unittest.TestCase):
                 with app.StudioServer(server.server_address, app.Handler):
                     pass
 
-    @patch('local_studio.executable',return_value='codex')
-    @patch('local_studio.subprocess.run')
-    def test_result(self,run,which):
-        def fake_call(args,**kwargs):
-            self.assertNotIn('测试任务',args)
-            self.assertIn('测试任务',kwargs['input'].decode())
-            self.assertEqual(args[args.index('--sandbox')+1],'read-only')
-            self.assertFalse(kwargs['shell'])
-            Path(args[args.index('--output-last-message')+1]).write_text('[{"fmt":"A"}]',encoding='utf-8')
-            return SimpleNamespace(returncode=0)
-        run.side_effect=fake_call
-        self.assertEqual(app.generate('测试任务'),'[{"fmt":"A"}]')
-    @patch('local_studio.executable',side_effect=RuntimeError('未找到'))
-    def test_missing(self,which):
-        with self.assertRaisesRegex(ValueError,'未找到'):
-            app.generate('空')
+    @patch('tools.a01_codex.Client')
+    def test_text_uses_checked_connection(self, client):
+        for mode, provider in [('cli','future-relay'),('openai','openai')]:
+            engine=dict(provider=provider,model='fixture',effort='high')
+            cli=client.return_value.__enter__.return_value
+            cli.ask.return_value={'requiresOpenaiAuth':mode=='openai',
+                                  'account':{'type':'chatgpt'} if mode=='openai' else None}
+            cli.start.return_value=engine.copy()
+            if mode=='openai':
+                engine['authType']='chatgpt'
+            cli.run.return_value='[{"fmt":"A"}]'
+            with patch.object(app.A01,'inspected',({'options':{mode:engine}},['local-codex'])):
+                data=dict(prompt='测试任务',mode=mode,engine=engine)
+                self.assertEqual(app.generate(data),'[{"fmt":"A"}]')
+                args=client.call_args.args[0]
+                self.assertNotIn('测试任务',args)
+                self.assertEqual('model_provider="openai"' in args,mode=='openai')
+                self.assertTrue(cli.start.call_args.kwargs['text_only'])
+                self.assertEqual(cli.run.call_args.kwargs['prompt'],'测试任务')
+                with self.assertRaisesRegex(ValueError,'已变更'):
+                    app.generate({**data,'engine':dict(engine,model='other')})
+                cli.start.return_value=dict(engine,provider='changed')
+                with self.assertRaisesRegex(RuntimeError,'连接已变化'):
+                    app.generate(data)
+                cli.run.assert_called_once()
+                cli.reset_mock()
+
+    def test_missing(self):
+        with patch.object(app.A01,'inspected',None),self.assertRaisesRegex(ValueError,'设置默认连接'):
+            app.generate({'prompt':'测试任务'})
 if __name__=='__main__':
     unittest.main()

@@ -8,6 +8,7 @@ const source=id=>store.data.added.find(i=>i.id===id)||catalog.items.find(i=>i.id
 const isReturned=id=>store.data.marks[id]?.rating==='退回';
 const navNames={desk:'运营工作台',image:'图文领取',video:'视频领取',mine:'我的领取',create:'创作中心',draft:'我的草稿',knowledge:'企业知识',library:'素材库',control:'管理总览',agents:'Agent 管理',runs:'Agent 会话记录',audit:'领取记录',review:'素材审核',inventory:'商品库'};
 const symbols={desk:'grid',image:'photo',video:'film',mine:'box',create:'spark',draft:'pen',knowledge:'book',control:'grid',agents:'bot',runs:'clock',audit:'list',review:'tick',inventory:'box'};
+navNames.cli='本机 CLI 认证';
 const blankBox=(desc,action='')=>'<div class="empty">'+icon('folder',38)+'<h3>'+desc+'</h3>'+action+'</div>';
 const subhead=(title,buttons='',hint='')=>'<div class="pagehead"><div><h1>'+esc(title)+'</h1>'+(hint?'<div class="subtitle">'+esc(hint)+'</div>':'')+'</div><div class="buttons">'+buttons+'</div></div>';
 const field=(label,id,value='',max=150)=>`<label>${label}<input id="${id}" required maxlength="${max}" value="${esc(value)}"></label>`;
@@ -24,7 +25,6 @@ function go(where,cat='',tab='全部',today=false,replace=false){
  render();window.scrollTo(0,0);
 }
 function route(){
- if($('cliDialog')?.open)$('cliDialog').close();
  const [,r,p,c]=location.hash.split('?')[0].split('/');
  admin=r==='admin';
  if(p==='editor'){
@@ -32,14 +32,16 @@ function route(){
   view='editor';filter='全部';term='';activePreset=null;expanded='';
   render();return;
  }
- const allowed=[...extraViews,'library','knowledge','create','draft',...(admin?['control','timeline','archive','leads','publishing','videoPosts','schedule','executions','agents','runs','audit','review','inventory']:['desk','mine','image','video'])];
+ const allowed=[...extraViews,'library','knowledge','create','draft',...(admin?['control','timeline','archive','leads','publishing','videoPosts','schedule','executions','agents','runs','audit','review','inventory','cli']:['desk','mine','image','video'])];
  if(admin&&p==='pool')return go('imageShelf','','全部',false,true);
  const cat=categories.find(t=>encodeURIComponent(t)===c)||'';
  go(allowed.includes(p)?p:admin?'control':'desk',cat,'全部',false,true);
 }
+let plannerStarted=false;
 function startStudio(){
  window.addEventListener('popstate',route);
  window.addEventListener('storage',syncTabs);
+ window.addEventListener('storage',syncCli);
  route();if(store.issue||prod.issue)notify('当前为临时模式，关闭后可能丢失更改');
 }
 function chromeUI(){
@@ -59,6 +61,11 @@ function render(){
  chromeUI();
  const lib=['library','review','archive'].includes(view);
  $('library').hidden=!lib;$('stage').hidden=lib;
+ if(view==='cli')return cliPage();
+ if(!plannerStarted){
+  plannerStarted=true;
+  queueMicrotask(()=>{startPlanner();resumeDemand()});
+ }
  if(lib){$('stage').innerHTML='';renderLibrary();return}
  if(view==='editor')return editorPage();
  if(extraViews.includes(view))return extraPage();
@@ -192,6 +199,7 @@ document.addEventListener('input',e=>{
  if(['big','line','theme','layoutChoice','briefChoice','workTitle'].includes(id)&&$('proof'))proof();
 });
 document.addEventListener('change',e=>{
+ if(['stockLevel','stockStatus','stockOrder'].includes(e.target.id))inventoryRows();
  if(e.target.id==='workCat'){category=e.target.value;gallery()}
  if(['layoutChoice','briefChoice','theme'].includes(e.target.id)&&$('proof'))proof();
  if(e.target.id==='kind'&&$('bodyText'))$('bodyText').placeholder=e.target.value==='视频脚本'?'按秒数填写镜头、画面与口播':'请输入作品正文';
@@ -206,6 +214,6 @@ modal.addEventListener('submit',e=>{
   prod.transact((d,time)=>{let doc=d.docs.find(x=>x.id===id);if(!doc){doc={id:'K'+Date.now(),active:true,rev:0};d.docs.unshift(doc)}Object.assign(doc,{title,cat,body,rev:doc.rev+1,time,by:nameOf()})});
   modal.close();render();notify('知识已保存');
  }break;
- default:if(admin)agentSubmit(f,id);
+ default:if(admin)agentSubmit(f,id,e.submitter);
  }}catch(err){errorMessage(err)}
 });

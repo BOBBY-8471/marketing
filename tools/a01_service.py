@@ -1,4 +1,4 @@
-"""Local A01 tracking. One /start authorizes one fixed set of independent threads."""
+"""One model check and lock, independent title batches and reports per agent."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,8 +9,11 @@ import time
 import uuid
 
 from . import a01_codex as codex
-from .a01_workspace import RUNS, dump
+from .a01_workspace import A01, RUNS, TITLE_PROFILES, dump
 from .a01_titles import BatchIndex, TitleTools, clean_titles, parse
+
+TITLE_ROUTES = {f'/{p.agent.lower()}/{action}': (p, action) for p in TITLE_PROFILES
+                for action in ('check', 'start', 'status', 'cancel')}
 
 
 def now():
@@ -20,17 +23,17 @@ def now():
 def identifier(body):
     value = body.get('id') if isinstance(body, dict) else None
     if not isinstance(value, str) or not re.fullmatch(r'S[0-9]{10,17}-[A-Za-z0-9_-]{1,80}', value):
-        raise ValueError('会话编号无效，请新建 A01 会话')
+        raise ValueError('会话编号无效，请新建标题会话')
     return value
 
 
-def unpack(data):
+def unpack(data, profile=A01):
     """Validate the entire batch before reserving a workspace or calling the CLI."""
     if 'jobs' not in data:
-        return [(data, parse(data))], 1, None
+        return [(data, parse(data, profile))], 1, None
     jobs, limit = data['jobs'], data.get('concurrency')
     groups = data.get('groups')
-    if (not isinstance(jobs, list) or not 1 <= len(jobs) <= 180 or not isinstance(groups, dict)
+    if (not isinstance(jobs, list) or not 1 <= len(jobs) <= len(profile.codes) * 4 * 5 or not isinstance(groups, dict)
             or type(limit) is not int or not 1 <= limit <= 4):
         raise ValueError('请检查批次任务与并发数')
     ids = {identifier(data).lower()}
@@ -48,7 +51,7 @@ def unpack(data):
         slots.add(slot)
         item = parse(dict(code=code, fmt=fmt, count=job.get('count'), guide=data.get('guide', ''),
                           versions=data.get('versions'), examples=job.get('examples'),
-                          history=groups.get(code + fmt), blocked=[]))
+                          history=groups.get(code + fmt), blocked=[]), profile)
         parsed.append((job, item))
     index = BatchIndex(clean_titles(data.get('blocked'), 100000))
     return parsed, limit, index
@@ -63,54 +66,64 @@ class Service:
         self.inspected = None
         self.active = {}
 
+    def connection(self, data):
+        """Only use a command and engine already inspected by this process."""
+        mode, cached = data.get('mode'), self.inspected
+        if not cached or mode not in ('cli', 'openai'):
+            raise ValueError('请在「本机 CLI 认证」设置默认连接')
+        info, command = cached
+        engine = info['options'].get(mode)
+        if not engine or data.get('engine') != engine:
+            raise ValueError('连接或模型已变更，请在「本机 CLI 认证」重新选择')
+        return info, command, mode, engine
+
     def dispatch(self, route, data):
-        if route == '/a01/check':
+        if route not in TITLE_ROUTES:
+            raise ValueError('未识别的运行操作')
+        profile, action = TITLE_ROUTES[route]
+        if action == 'check':
             if not self.lock.acquire(blocking=False):
                 raise ValueError('已有任务正在运行或检测')
             try:
                 self.inspected = None
                 info, args = self.adapter.inspect_cli()
                 self.inspected = (info, args)
-                return {**info, 'batchVersion': 1}
+                return {**info, 'batchVersion': 1, 'titleAgents': [p.agent for p in TITLE_PROFILES]}
             finally:
                 self.lock.release()
         sid = identifier(data)
+        root = self.root
+        if profile != A01:
+            root = profile.runs if root == RUNS else root / profile.agent.lower()
+        batch_path = root / sid
         with self.guard:
-            if route == '/a01/status':
-                manifest = self.root / sid / 'batch.json'
+            if action == 'status':
+                manifest = batch_path / 'batch.json'
                 if not manifest.is_file():
-                    return self.status(sid)
+                    return self.status(sid, root=root)
                 ids = json.loads(manifest.read_bytes())
-                items = [self.status(child, compact=True) for child in ids]
-                return {'id': sid, 'items': items, 'state': 'running' if sid in self.active else 'finished'}
-            if route == '/a01/cancel':
-                if sid in self.active:
-                    self.active[sid].set()
-                return {'requested': sid in self.active}
-            if route != '/a01/start':
-                raise ValueError('未识别的运行操作')
-            if (self.root / sid).exists():
+                items = [self.status(child, compact=True, root=root) for child in ids]
+                return {'id': sid, 'items': items, 'state': 'running' if batch_path in self.active else 'finished'}
+            if action == 'cancel':
+                if batch_path in self.active:
+                    self.active[batch_path].set()
+                return {'requested': batch_path in self.active}
+            if batch_path.exists():
                 raise ValueError('该会话已经启动过，请从运行记录查看，未重复调用')
-            mode = data.get('mode')
-            if not self.inspected or mode not in ('cli', 'openai'):
-                raise ValueError('请先检测本机 CLI 并选择连接')
-            info, command = self.inspected
-            engine = info['options'].get(mode)
-            if not engine or data.get('engine') != engine:
-                raise ValueError('连接或模型已变更，请重新检测')
-            parsed, limit, index = unpack(data)
-            if any((self.root / job['id']).exists() for job, _ in parsed):
+            parsed, limit, index = unpack(data, profile)
+            if any((root / job['id']).exists() for job, _ in parsed):
                 raise ValueError('包含已启动过的会话，未重复调用')
             if not self.lock.acquire(blocking=False):
                 raise ValueError('已有任务正在运行或检测')
             try:
+                info, command, mode, engine = self.connection(data)
                 batch = 'jobs' in data
-                cancel = self.active[sid] = threading.Event()
+                cancel = self.active[batch_path] = threading.Event()
                 tasks = []
                 for job, item in parsed:
-                    folder = self.root / job['id']
+                    folder = root / job['id']
                     folder.mkdir(parents=True)
-                    report = dict(id=job['id'], runId=uuid.uuid4().hex, code=job['code'], fmt=job['fmt'],
+                    report = dict(id=job['id'], agent=profile.agent, runId=uuid.uuid4().hex, code=job['code'], fmt=job['fmt'],
                                   engine=engine, version=info['version'], versions=item[0]['versions'],
                                   state='queued' if batch else 'running', events=[], usage=None, titles=[])
                     if batch:
@@ -118,23 +131,23 @@ class Service:
                     self.save(folder, report)
                     tasks.append((item, folder, report))
                 if batch:
-                    parent = self.root / sid
-                    parent.mkdir()
-                    (parent / 'batch.json').write_text(dump([job['id'] for job, _ in parsed]), encoding='utf-8')
+                    batch_path.mkdir()
+                    (batch_path / 'batch.json').write_text(dump([job['id'] for job, _ in parsed]), encoding='utf-8')
                 threading.Thread(target=self.run_group,
-                                 args=(sid, tasks, limit, command, mode, cancel, index), daemon=True).start()
+                                 args=(batch_path, tasks, limit, command, mode, cancel, index), daemon=True).start()
                 return {'id': sid, 'count': len(tasks), 'runId': tasks[0][2]['runId']}
             except BaseException:
-                self.active.pop(sid, None)
+                self.active.pop(batch_path, None)
                 self.lock.release()
                 raise
 
-    def status(self, sid, compact=False):
-        file = self.root / sid / 'report.json'
+    def status(self, sid, compact=False, root=None):
+        root = root or self.root
+        file = root / sid / 'report.json'
         if not file.is_file():
             raise ValueError('未找到本次运行记录')
         report = json.loads(file.read_bytes())
-        if report['state'] in ('running', 'queued') and report.get('batchId', sid) not in self.active:
+        if report['state'] in ('running', 'queued') and (root / report.get('batchId', sid)) not in self.active:
             report.update(state='failed', error='本机服务已重启，本轮已中断，未自动补发')
         if compact:
             report.pop('events', None)
@@ -147,15 +160,15 @@ class Service:
             tmp.write_text(dump(report), encoding='utf-8')
             tmp.replace(folder / 'report.json')
 
-    def run_group(self, sid, tasks, limit, command, mode, cancel, index):
+    def run_group(self, batch_path, tasks, limit, command, mode, cancel, index):
         try:
-            with ThreadPoolExecutor(max_workers=limit, thread_name_prefix='A01') as pool:
+            with ThreadPoolExecutor(max_workers=limit, thread_name_prefix=batch_path.parent.name) as pool:
                 futures = [pool.submit(self.work, *task, command, mode, cancel, index) for task in tasks]
                 for future in futures:
                     future.result()
         finally:
             with self.guard:
-                self.active.pop(sid, None)
+                self.active.pop(batch_path, None)
                 self.lock.release()
 
     def work(self, parsed, folder, report, command, mode, cancel, index):

@@ -1,16 +1,30 @@
 'use strict';
-// A01 v3. The case sample is frozen once per session, independently of the local dedup index.
-const isTitles=s=>s?.agent==='A01'&&s.context?.业务版本==='A01.3';
+// V3 workspaces share sampling and form rules, never business text or example pools.
+const titleWorkspaces={
+ A01:{id:'A01',cat:'需求营销',book:demandBook,codeKey:'需求编号',release:a01Release,focus:'消费需求'},
+ A02:{id:'A02',cat:'话题营销',book:a02Book,codeKey:'话题编号',release:a02Release,focus:'值得消费者讨论的话题'},
+ A03:{id:'A03',cat:'数字文化',book:catalog.cats['数字文化'].map((name,i)=>({code:'J02.'+String(i+1).padStart(2,'0'),name})),codeKey:'数字文化编号'}
+};
+function titleScope(code){
+ for(const space of Object.values(titleWorkspaces)){
+  const category=space.book.find(x=>x.code===code);
+  if(category)return {space,category};
+ }
+ throw Error('未知标题分类');
+}
+const titleEnabled=id=>!!titleWorkspaces[id]?.release;
+const isTitles=s=>titleEnabled(s?.agent)&&s.context?.业务版本===s.agent+'.3';
+const titleCode=s=>s.context[titleWorkspaces[s.agent].codeKey];
+const versionKey=id=>id.toLowerCase()+'Versions';
 const demandGrade=r=>r.rating==='优质'?'S':r.rating;
 const demandKey=t=>normalizeTitle(t.normalize('NFKC')).replace(/[\p{C}]/gu,'');
 function demandPool(code,rows,fmt){
- const category=demandBook.find(x=>x.code===code);
+ const {space,category}=titleScope(code);
  if(!/^[A-D]$/.test(fmt))throw Error('请选择一种句式');
- if(!category)throw Error('未知需求分类');
  const groups={SS:[],S:[]},seen=new Set();
- const scoped=rows.filter(r=>r.cat==='需求营销'&&r.sub===category.name&&r.fmt===fmt&&matchesDemandForm(r.title,fmt));
+ const scoped=rows.filter(r=>r.cat===space.cat&&r.sub===category.name&&r.fmt===fmt&&matchesDemandForm(r.title,fmt));
  for(const grade of ['SS','S'])for(const r of scoped){
-  if(demandGrade(r)!==grade)continue;
+  if(demandGrade(r)!==grade||(code==='J02.02'&&dialectIssue(r.title)))continue;
   const k=demandKey(r.title);
   if(!k||seen.has(k))continue;
   seen.add(k);
@@ -36,40 +50,44 @@ function exampleTitles(s){
  return out;
 }
 const formName=fmt=>fmt==='ABCD'?'ABCD 各一条':fmt+' '+a01Release.forms[fmt].split('，')[0];
-const scopeName=sub=>sub==='*'?'全部九类':sub;
+const scopeName=(sub,id='A01')=>sub==='*'?(titleWorkspaces[id]?.book.length===7?'全部七类':'全部九类'):sub;
 const demandId=tag=>'S'+Date.now()+'-'+tag+'-'+Math.random().toString(36).slice(2,12);
 function matchesDemandForm(title,fmt){
  return inferFormat(title)===fmt&&(/[?？]/.test(title)==='CD'.includes(fmt));
 }
-function demandOptions({sub,fmt='ABCD',rounds=1,concurrency=2,guide=''}){
- const cats=demandBook.filter(x=>sub==='*'||x.name===sub);
+function demandOptions({agent='A01',sub,fmt='ABCD',rounds=1,concurrency=2,guide=''}){
+ if(!titleEnabled(agent))throw Error('该岗位尚未启用独立批次');
+ const cats=titleWorkspaces[agent].book.filter(x=>sub==='*'||x.name===sub);
  if(!cats.length||!['ABCD','A','B','C','D'].includes(fmt))throw Error('请核对分类和句式');
  if(!Number.isInteger(rounds)||rounds<1||rounds>5||!Number.isInteger(concurrency)||concurrency<1||concurrency>4)throw Error('请核对轮数与并发数');
  const count=cats.length*fmt.length*rounds;
- return {sub,fmt,rounds,concurrency:Math.min(count,concurrency),guide,count};
+ return {agent,sub,fmt,rounds,concurrency:Math.min(count,concurrency),guide,count};
 }
-function demandSession(sub,count,fmt,guide='',rows){
- const c=demandBook.find(v=>v.name===sub);
+function demandSession(sub,count,fmt,guide='',rows,space=titleWorkspaces.A01){
+ const c=space.book.find(v=>v.name===sub);
  if(!c||count!==1||!(/^[A-D]$/.test(fmt)))throw Error('每个会话只接受一个分类、一种句式和一条标题');
  if(!rows){store.sync();rows=store.rows()}
- const context={业务版本:'A01.3',需求编号:c.code,分类:sub,优质样本:demandCases(c.code,rows,fmt)};
- return {id:demandId(c.code+fmt),agent:'A01',cat:'需求营销',time:new Date().toISOString(),by:nameOf(),
-  sub,count,format:fmt,guide,config:{rev:a01Release.rev},context,status:'待运行',results:[]};
+ const context={业务版本:space.id+'.3',[space.codeKey]:c.code,分类:sub,优质样本:demandCases(c.code,rows,fmt)};
+ if(c.code==='J02.02')guide=[catalog.notes[sub],guide].filter(Boolean).join('\n');
+ return {id:demandId(c.code+fmt),agent:space.id,cat:space.cat,time:new Date().toISOString(),by:nameOf(),
+  sub,count,format:fmt,guide,config:{rev:3},context,status:space.release?'待运行':'仅预览',results:[]};
+}
+function titleRound(space,rows,sub='*',formats='ABCD'){
+ const categories=space.book.filter(c=>sub==='*'||c.name===sub);
+ if(!categories.length||!['ABCD','A','B','C','D'].includes(formats))throw Error('请核对分类和句式');
+ return categories.flatMap(c=>Array.from(formats,fmt=>demandSession(c.name,1,fmt,'',rows,space)));
 }
 // Store the approved text once per release. A batch owns the guide and model choice.
 function demandCreate(db,time,options,origin={}){
  const plan=demandOptions(options),batchId=origin.planId?'S'+origin.planDay.replaceAll('-','')+'00-'+origin.planId+'-batch':demandId('batch'),items=[];
  store.sync();
- const rows=store.rows(),version=Object.values(a01Release.versions).join('.');
- db.a01Versions||={};
- db.a01Versions[version]||={...a01Release.approved,forms:a01Release.forms,manifest:a01Release.versions};
- for(let round=1;round<=plan.rounds;round++)for(const c of demandBook){
-  if(plan.sub!=='*'&&plan.sub!==c.name)continue;
-  for(const fmt of plan.fmt){
-   const s=demandSession(c.name,1,fmt,'',rows);
-   if(origin.planId)s.id=batchId+'-'+round+'-'+c.code+fmt;
-   items.push({...s,...origin,batchId,time,round});
-  }
+ const space=titleWorkspaces[plan.agent],release=space.release;
+ const rows=store.rows(),version=Object.values(release.versions).join('.');
+ const snapshots=db[versionKey(space.id)]||={};
+ snapshots[version]||={...release.approved,forms:release.forms,manifest:release.versions};
+ for(let round=1;round<=plan.rounds;round++)for(const s of titleRound(space,rows,plan.sub,plan.fmt)){
+  if(origin.planId)s.id=batchId+'-'+round+'-'+titleCode(s)+s.format;
+  items.push({...s,...origin,batchId,time,round});
  }
  items[0].batch={...plan,version};
  db.sessions.unshift(...items);
@@ -81,7 +99,7 @@ function demandGroup(items){
  const live=items.some(s=>s.status==='运行中'),errors=items.filter(s=>s.report&&!s.results.length).length;
  const status=live?'运行中':waiting.length?'待运行':errors?(errors===items.length?(items.every(s=>s.status==='已取消')?'已取消':'执行失败'):'部分完成'):
    results.some(x=>x.status==='待审核')?'待审核':'已完成';
- return {...first,id:first.batchId,sub:scopeName(opt.sub)+' · '+opt.fmt+' · '+opt.rounds+' 轮',items,results,waiting,errors,status,count:items.length};
+ return {...first,id:first.batchId,sub:scopeName(opt.sub,first.agent)+' · '+opt.fmt+' · '+opt.rounds+' 轮',items,results,waiting,errors,status,count:items.length};
 }
 function sessionGroups(list){
  const groups=new Map(),out=[];
@@ -98,20 +116,24 @@ function getBatch(id){
 }
 function demandSnapshot(s){
  if(s.prompt)return {prompt:s.prompt,task:s.task,mission:s.config.mission,skill:s.config.skill};
+ if(!isTitles(s))throw Error('仅可查看已确认的岗位和技能');
  const opt=s.batchId?getBatch(s.batchId).batch:null;
- const v=opt?prod.db.a01Versions[opt.version]:{...a01Release.approved,forms:a01Release.forms};
+ const space=titleWorkspaces[s.agent],release=space.release;
+ const v=opt?prod.db[versionKey(s.agent)][opt.version]:{...release.approved,forms:release.forms};
  const guide=opt?.guide||s.guide;
- const task='本次任务\n需求分类：'+s.sub+'\n指定句式：'+s.format+' '+v.forms[s.format]+'\n创作数量：1 条\n请阅读本次工作空间中的创作技能和优秀案例，自主研究当前分类下的消费需求，创作具有营销价值的手机靓号营销标题。完成查重后提交。'+(guide?'\n本次补充要求：'+guide:'');
+ const task='本次任务\n'+space.cat.replace(/营销$/,'')+'分类：'+s.sub+'\n指定句式：'+s.format+' '+v.forms[s.format]+'\n创作数量：1 条\n请阅读本次工作空间中的创作技能和优秀案例，自主研究当前分类下的'+space.focus+'，创作具有营销价值的手机靓号营销标题。完成查重后提交。'+(guide?'\n本次补充要求：'+guide:'');
  const prompt=[v.AGENTS,v.SKILL,'优秀案例（仅供参考）\n'+JSON.stringify(exampleTitles(s)),task,'只返回一个 JSON 对象，titles 为仅含一条标题的字符串数组。'].join('\n\n');
  return {prompt,task,mission:v.AGENTS,skill:v.SKILL,guide};
 }
 function demandBatchPayload(group){
- const opt=group.batch,ver=prod.db.a01Versions[opt.version];
+ const space=titleWorkspaces[group.agent];
+ if(!group.items.every(s=>isTitles(s)&&s.agent===group.agent&&s.cat===space.cat&&space.book.some(c=>c.code===titleCode(s)&&c.name===s.sub)))throw Error('批次与运行岗位不符');
+ const opt=group.batch,ver=prod.db[versionKey(group.agent)]?.[opt.version];
  if(!group.waiting.length||group.status==='运行中'||group.items.some(s=>s.report))throw Error('该批次已处理，请查看进度');
- if(['AGENTS','SKILL'].some(k=>ver.manifest[k]!==a01Release.versions[k]))throw Error('配置已更新，请新建批次');
+ if(['AGENTS','SKILL'].some(k=>ver?.manifest[k]!==space.release.versions[k]))throw Error('配置已更新，请新建批次');
  const rows=store.rows(),groups={},pools={};
  const jobs=group.waiting.map(s=>{
-  const code=s.context.需求编号,fmt=s.format,slot=code+fmt;
+  const code=titleCode(s),fmt=s.format,slot=code+fmt;
   if(!pools[slot]){
    const {SS,S}=demandPool(code,rows,fmt);
    pools[slot]=[...SS,...S];
@@ -155,7 +177,7 @@ function relatedTitle(s,title,rows){
   const other=new Set(k),similarity=overlap(letters,other)/Math.sqrt(letters.size*other.size);
   if(similarity>=.43&&similarity>score&&overlap(parts,pairs(k))>=4){score=similarity;best=r.title}
  }
- return best?'同类旧题「'+best+'」有相似表达，请比较购买理由。':'';
+ return best?'同类旧题「'+best+'」有相似表达，请比较'+(s.agent==='A02'?'讨论内容':'购买理由')+'。':'';
 }
 function validateTitles(s,raw,index=demandIndex(s)){
  let data;
@@ -174,13 +196,14 @@ function validateTitles(s,raw,index=demandIndex(s)){
   used.add(n);
   const result={title,fmt:inferFormat(title),status:'待审核'};
   const p=numberPattern(title);
-  if(p.includes('#')&&patterns.has(p))result.warning='与「'+patterns.get(p)+'」仅数字等细节不同，请复核购买理由。';
+  if(p.includes('#')&&patterns.has(p))result.warning='与「'+patterns.get(p)+'」仅数字等细节不同，请复核'+(s.agent==='A02'?'讨论内容':'购买理由')+'。';
   patterns.set(p,title);
   return result;
  });
 }
-function demandScope(id,sub){
- return select(id,'二级分类',[['*','全部九类 · 通跑'],...demandBook.map(x=>[x.name,x.code+' '+x.name])],sub||demandBook[0].name,false);
+function demandScope(id,sub,agent='A01'){
+ const {book}=titleWorkspaces[agent];
+ return select(id,'二级分类',[['*',scopeName('*',agent)+' · 通跑'],...book.map(x=>[x.name,x.code+' '+x.name])],sub||book[0].name,false);
 }
 function demandFields(p){
  const field=(label,html)=>'<div><div class="planLabel">'+label+'</div>'+html+'</div>';
@@ -191,17 +214,19 @@ function demandFields(p){
   '</div><div class="hint" id="demandEstimate" aria-live="polite">'+demandEstimate(p)+'</div>';
 }
 function demandEstimate(p){
- const opt=demandOptions({...p,sub:p.sub||demandBook[0].name,fmt:p.fmt||'ABCD'});
- return (opt.sub==='*'?9:1)+' 类 × '+opt.fmt.length+' 种句式 × '+opt.rounds+' 轮，共 <b>'+opt.count+' 个独立会话，'+opt.count+' 条标题</b>。每个会话只抽取同分类、同句式的 SS 和 S 各最多 20 条，不足不补。';
+ const {book}=titleWorkspaces[p.agent||'A01'];
+ const opt=demandOptions({...p,sub:p.sub||book[0].name,fmt:p.fmt||'ABCD'});
+ return (opt.sub==='*'?book.length:1)+' 类 × '+opt.fmt.length+' 种句式 × '+opt.rounds+' 轮，共 <b>'+opt.count+' 个独立会话，'+opt.count+' 条标题</b>。每个会话只抽取同分类、同句式的 SS 和 S 各最多 20 条，不足不补。';
 }
 function readDemandOptions(){
  const plan=!!$('planForm');
- return demandOptions({sub:val(plan?'planSub':'scope'),fmt:val('expression'),rounds:Number(val('rounds')),concurrency:Number(val('concurrency')),guide:val(plan?'planGuide':'guide')});
+ return demandOptions({agent:plan?val('planAgentId'):$('runForm').dataset.id,sub:val(plan?'planSub':'scope'),fmt:val('expression'),rounds:Number(val('rounds')),concurrency:Number(val('concurrency')),guide:val(plan?'planGuide':'guide')});
 }
-function demandSetup(chosen,fmt='ABCD',guide=''){
- const sub=chosen||(q.cat==='需求营销'?q.sub:'')||demandBook[0].name;
- dialog('新建批次 · A01 需求营销','<form id="runForm" data-id="A01">'+
-  '<div><div class="planLabel">二级分类</div>'+demandScope('scope',sub)+'</div>'+demandFields({sub,fmt,concurrency:fmt==='ABCD'?2:1})+
+function demandSetup(chosen,fmt='ABCD',guide='',agent='A01'){
+ const {book,cat}=titleWorkspaces[agent];
+ const sub=chosen||(q.cat===cat?q.sub:'')||book[0].name;
+ dialog('新建批次 · '+agent+' '+cat,'<form id="runForm" data-id="'+agent+'">'+
+  '<div><div class="planLabel">二级分类</div>'+demandScope('scope',sub,agent)+'</div>'+demandFields({agent,sub,fmt,concurrency:fmt==='ABCD'?2:1})+
   '<label>本次补充要求（选填）<textarea id="guide" maxlength="8000" placeholder="只对本批次有效">'+esc(guide)+'</textarea></label>'+
   '<div class="dim">预览不会调用模型。确认运行后，每条标题使用独立的 Codex 会话。</div>'+
   '<button class="btn primary">创建并预览批次</button></form>');
@@ -210,26 +235,43 @@ function demandReviewLink(){
  const url=viaLocal?'/a01-review.html':location.protocol==='file:'?'../workspace/agents/A01/待确认.html':'';
  return url?'<a class="link" href="'+url+'" target="_blank" rel="noopener">查看第三版说明 ↗</a>':'';
 }
-function demandConfig(){
- const d=a01Release.approved;
- dialog('A01 · 第三版配置','<div class="demand"><p>只交付营销标题 · 独立会话 · 三个业务工具</p>'+
+function demandConfig(id='A01'){
+ const {book,release}=titleWorkspaces[id],d=release.approved;
+ dialog(id+' · 第三版配置'+(id==='A02'?'（试用）':''),'<div class="demand"><p>只交付营销标题 · 独立会话 · 三个业务工具</p>'+
   '<details open><summary>AGENTS.md　岗位职责</summary><pre>'+esc(d.AGENTS)+'</pre></details>'+
   '<details><summary>SKILL.md　创作技能</summary><pre>'+esc(d.SKILL)+'</pre></details>'+
   '<p>每个独立会话分别随机读取同分类、同句式的 SS、S 各最多 20 条。企业知识、预置研究方向、其他分类和评价意见均不进入上下文。</p>'+
-  button('demandOpen','查看分类与案例','btn','X01')+'　'+demandReviewLink()+'</div>',true);
+  button('demandOpen','查看分类与案例','btn',book[0].code)+(id==='A01'?'　'+demandReviewLink():'')+'</div>',true);
 }
 function demandPanel(key){
- const x=demandBook.find(r=>r.code===key);
+ const {space,category:x}=titleScope(key);
  store.sync();
  const rows=store.rows();
+ const tabs=space.book.map(t=>button('demandOpen',t.code+' '+t.name,t===x?'btn primary':'btn',t.code)).join('');
+ if(!space.release){
+  const preview=titleRound(space,rows,x.name);
+  const samples=preview.map(s=>{
+   const examples=exampleTitles(s);
+   const titles=['SS','S'].flatMap(g=>examples[g].map(t=>'<p>'+g+'　'+esc(t)+'</p>')).join('');
+   return '<details><summary>'+formName(s.format)+'　SS '+examples.SS.length+' 条　S '+examples.S.length+' 条</summary>'+
+    '<p>本次任务　'+esc(s.sub)+' · '+s.format+' · 1 条营销标题</p>'+
+    (titles||'<p>暂无同分类、同句式的优质案例，本次不带入示例。</p>')+'</details>';
+  }).join('');
+  dialog(space.id+' · '+space.cat+' · 上下文预览','<div class="demand"><div class="dTabs">'+tabs+'</div>'+
+   '<h3>'+key+'　'+esc(x.name)+'</h3><p>每种句式独立抽取 SS、S 各最多 20 条。展开可核对本次抽中的标题。</p>'+
+   (preview[0].guide?'<p class="hint">'+esc(preview[0].guide)+'</p>':'')+
+   samples+'<p class="dim">岗位与技能待确认。预览不保存会话，不调用模型。</p><div class="buttons">'+
+   button('demandOpen','重新抽取','btn',key)+button('titleLibrary','查看本类素材','btn primary',key)+'</div></div>',true);
+  return;
+ }
  const list=Array.from('ABCD',fmt=>{
   const pool=demandPool(key,rows,fmt);
   return '<details><summary>'+formName(fmt)+'　SS '+pool.SS.length+' 条　S '+pool.S.length+' 条</summary>'+
    (['SS','S'].flatMap(g=>pool[g].map(r=>'<p>'+g+'　'+esc(r.title)+'</p>')).join('')||'<p>暂无该句式的优质案例。</p>')+'</details>';
  }).join('');
- dialog('A01 · 分类与案例','<div class="demand"><div class="dTabs">'+demandBook.map(t=>button('demandOpen',t.code+' '+t.name,t===x?'btn primary':'btn',t.code)).join('')+'</div>'+
+ dialog(space.id+' · 分类与案例','<div class="demand"><div class="dTabs">'+tabs+'</div>'+
   '<h3>'+key+'　'+x.name+'</h3>'+list+'<p>每个会话仅从对应句式随机抽取 SS、S 各最多 20 条。没有案例时也可以运行。</p>'+
-  '<div class="buttons">'+button('go','营销素材','btn','library')+button('demandRun','新建本类批次','btn primary',key)+'</div></div>',true);
+  '<div class="buttons">'+button('titleLibrary','查看本类素材','btn',key)+button('demandRun','新建本类批次','btn primary',key)+'</div></div>',true);
 }
 const demandLive=new Map(),demandPolling=new Set();
 function reportView(report){
@@ -242,15 +284,21 @@ function reportView(report){
   (report.events?'<details><summary>查看运行记录 · '+events.length+' 项</summary><p>Run　'+esc(report.runId)+'<br>Thread　'+esc(report.threadId||'—')+'</p>'+
   events.map(r=>'<p>'+esc(stamp(r.time))+'　'+esc(r.message)+'</p>'+(r.matches?.length?'<pre>'+esc(JSON.stringify({候选:r.candidates,命中:r.matches},null,2))+'</pre>':'')).join('')+'</details>':'<p>Thread　'+esc(report.threadId||'—')+'</p>'+button('a01Log','加载完整运行记录','link',report.id))+'</section>';
 }
+function batchServiceNotice(agent){
+ // An older running server can serve the updated scripts but only handles A01.
+ if(!viaLocal||agent==='A01')return '';
+ const agents=document.querySelector('meta[name="meihao-title-agents"]')?.content.split(' ')||[];
+ return agents.includes(agent)?'':'当前服务尚未加载 '+agent+'。请关闭旧服务窗口，重新双击「启动本机工作台.cmd」并刷新页面。已有标题仍可审核。';
+}
 function batchControls(g){
  const id=g.id;
  if(g.status==='运行中')return '<div class="buttons">'+button('a01Cancel','停止整批','btn',id)+button('a01Resume','刷新进度','link',id)+'</div>';
  if(!g.waiting.length)return g.errors?'<p class="hint">未产出的会话可在详情里单独重建，不会重跑已完成的标题。</p>':'';
  if(!viaLocal)return '<p class="hint">双击「启动本机工作台.cmd」后可运行 Codex CLI。当前可逐条手动回填。</p>';
- return '<div class="buttons">'+(cliModels?cliModelSelect('a01Mode','选择连接和模型'):'')+
-  button('a01Check',cliModels?'重新检测':'检测本机模型',cliModels?'link':'btn',id)+cliAuthLink()+'</div>'+
-  (cliModels?'<p class="hint">将向选定模型发送岗位、技能、任务及各自抽中的案例。最多启动 '+g.waiting.length+' 个独立会话，可能消耗额度。失败不自动重试。</p>'+
-  button('a01Start','确认并生成 '+g.waiting.length+' 条标题','btn primary',id):'<p class="dim">检测只检查连接与隔离，不生成标题。</p>');
+ const notice=batchServiceNotice(g.agent);
+ if(notice)return '<p class="hint">'+esc(notice)+'</p>';
+ return cliSummary()+(activeCli()?'<p class="hint">将向上述模型发送岗位、技能、任务和案例。最多启动 '+g.waiting.length+' 个独立会话，可能消耗额度。</p>'+
+  button('a01Start','生成 '+g.waiting.length+' 条标题','btn primary',id):'');
 }
 function batchProgress(g){
  const reports=g.items.map(s=>demandLive.get(s.id)||s.report).filter(Boolean);
@@ -266,14 +314,14 @@ function batchRows(g){
  return g.items.map(s=>{
   const counts=exampleTitles(s),live=demandLive.get(s.id);
   const status=live?.state==='queued'?'排队中':s.status;
-  return '<div class="batchRow"><div class="grow"><strong>'+s.context.需求编号+' '+esc(s.sub)+' · '+formName(s.format)+'</strong>'+
+  return '<div class="batchRow"><div class="grow"><strong>'+titleCode(s)+' '+esc(s.sub)+' · '+formName(s.format)+'</strong>'+
    '<small>第 '+s.round+' 轮　SS '+counts.SS.length+'　S '+counts.S.length+'</small>'+
    (s.results[0]?'<div>'+esc(s.results[0].title)+'</div>':s.failure?'<span class="error">'+esc(s.failure)+'</span>':'')+
    '</div>'+pill(status)+button('session','详情','take',s.id)+'</div>';
  }).join('');
 }
 function batchDetail(g){
- dialog('A01 · '+esc(g.sub),'<div class="demand batchView" id="demandDetail" data-id="'+esc(g.id)+'">'+
+ dialog(g.agent+' · '+esc(g.sub),'<div class="demand batchView" id="demandDetail" data-id="'+esc(g.id)+'">'+
   '<div id="batchProgress">'+batchProgress(g)+'</div>'+
   '<p class="dim">'+stamp(g.time)+' · '+esc(g.by)+(g.planId?' · 计划 '+g.plannedAt:'')+'</p>'+
   (g.batch.guide?'<p>'+esc(g.batch.guide)+'</p>':'')+(g.batch.error?'<p class="error">'+esc(g.batch.error)+'</p>':'')+
@@ -287,9 +335,9 @@ function demandDetail(s){
   return '<article><small>第 '+(i+1)+' 条 · '+esc(t.fmt)+'</small><b>'+esc(t.title)+'</b>'+
    (warning?'<p class="a01Similar">'+esc(warning)+'</p>':'')+(t.status==='待审核'?button('approve','通过入库','btn primary',id+'|'+i)+' '+button('decline','退回','btn',id+'|'+i):pill(t.status)+' '+esc(t.reason||''))+'</article>';
  }).join('');
- dialog('A01 · '+esc(s.sub),`<div class="demand" id="demandDetail" data-id="${esc(id)}">
+ dialog(s.agent+' · '+esc(s.sub),`<div class="demand" id="demandDetail" data-id="${esc(id)}">
  ${s.batchId?button('session','‹ 返回批次','link',s.batchId):''}
- <div class="line">${pill(busy?'运行中':s.status)} <strong>${s.count} 条营销标题 ${s.format?'· '+formName(s.format):''}</strong><span class="spacer"></span><small>${esc(s.context.需求编号)} · V3</small></div>
+ <div class="line">${pill(busy?'运行中':s.status)} <strong>${s.count} 条营销标题 ${s.format?'· '+formName(s.format):''}</strong><span class="spacer"></span><small>${esc(titleCode(s))} · V3</small></div>
  <p class="dim">${stamp(s.time)} · ${esc(s.by)} · ${esc(id)}</p>
  ${(snap.guide||s.guide)?'<p>'+esc(snap.guide||s.guide)+'</p>':''}
  <details><summary>本轮案例　SS ${list.SS.length} 条　S ${list.S.length} 条</summary>
@@ -299,7 +347,7 @@ function demandDetail(s){
  ${s.failure?'<p class="error">'+esc(s.failure)+'</p>':''}
  <div id="a01Progress">${reportView(r)}</div>
  ${busy?'<div class="buttons">'+button('a01Resume','刷新进度','link',s.batchId||id)+'</div>':
- cards||(s.report&&s.batchId?button('demandAgain','单独重建 '+s.format+' 句式','btn primary',s.id):s.batchId?button('session','进入批次运行','btn primary',s.batchId):button('demandRun','新建同类批次','btn',s.context.需求编号))+'<details><summary>手动回填标题</summary><p>提交一个包含 '+s.count+' 条标题的 JSON 对象，格式为 {"titles":["营销标题"]}。</p><form id="responseForm" data-id="'+esc(id)+'">'+area('JSON','raw',s.invalidRaw||'',30000)+'<button class="btn primary">校验并送审</button></form></details>'}
+ cards||(s.report&&s.batchId?button('demandAgain','单独重建 '+s.format+' 句式','btn primary',s.id):s.batchId?button('session','进入批次运行','btn primary',s.batchId):button('demandRun','新建同类批次','btn',titleCode(s)))+'<details><summary>手动回填标题</summary><p>提交一个包含 '+s.count+' 条标题的 JSON 对象，格式为 {"titles":["营销标题"]}。</p><form id="responseForm" data-id="'+esc(id)+'">'+area('JSON','raw',s.invalidRaw||'',30000)+'<button class="btn primary">校验并送审</button></form></details>'}
  </div>`,true);
 }
 function commitDemand(id,raw){
@@ -320,7 +368,12 @@ function fillDemand(id,raw){
  commitDemand(id,raw);
  render();sessionDetail(id);
 }
-const demandPost=(path,payload)=>localPost('/a01/'+path,payload);
+function demandPost(path,payload){
+ if(path==='check')return localPost('/a01/check',payload);
+ const s=prod.db.sessions.find(item=>item.id===payload.id||item.batchId===payload.id);
+ if(!isTitles(s))throw Error('找不到对应的标题会话');
+ return localPost('/'+s.agent.toLowerCase()+'/'+path,payload);
+}
 async function localPost(path,payload={}){
  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Meihao-Run':viaLocal},body:JSON.stringify(payload)});
  const result=await response.json();
@@ -338,13 +391,10 @@ async function demandAction(action,id,b){
  b.disabled=true;
  const label=b.textContent;
  try{
-  if(action==='a01Check'){
-   b.textContent='正在检测连接…';
-   await checkDemandEngine();
-  }else if(action==='a01Start'){
-   const mode=val('a01Mode'),engine=cliModels?.[mode];
-   if(!engine)throw Error('请选择本次连接和模型');
-   await startDemandBatch(id,mode,engine);
+  if(action==='a01Start'){
+   const connection=activeCli();
+   if(!connection)throw Error('请在「本机 CLI 认证」设置默认连接');
+   await startDemandBatch(id,connection.mode,connection.engine);
   }else if(action==='a01Cancel'){
    await demandPost('cancel',{id});notify('已请求停止，已提交的标题会保留');
   }else if(action==='a01Resume')pollDemand(id);
@@ -358,7 +408,9 @@ async function demandAction(action,id,b){
 async function startDemandBatch(id,mode,engine){
  if(running.has(id))return;
  store.sync();prod.sync();
- const group=getBatch(id),payload={...demandBatchPayload(group),mode,engine};
+ const group=getBatch(id),notice=batchServiceNotice(group.agent);
+ if(notice)throw Error(notice);
+ const payload={...demandBatchPayload(group),mode,engine};
  const ids=new Set(payload.jobs.map(j=>j.id));
  prod.transact(d=>{
   delete d.sessions.find(s=>s.batchId===id&&s.batch).batch.error;
@@ -375,7 +427,7 @@ async function startDemandBatch(id,mode,engine){
   try{await demandPost('status',{id})}
   catch(statusErr){
    running.delete(id);
-   if(statusErr.http===422)resetDemandStart(id,err.message);
+   if([403,404,422].includes(statusErr.http))resetDemandStart(id,err.message);
    demandPaint(id);
    throw err;
   }
@@ -399,7 +451,7 @@ function applyReports(id,reports){
   for(const x of d.sessions){
    const r=ids.get(x.id);
    if(!r||x.status!=='运行中'||x.results.length)continue;
-   if(x.context.需求编号!==r.code||group&&(x.batchId!==id||r.batchId!==id||x.format!==r.fmt||x.round!==r.round))throw Error('运行记录与当前会话不一致');
+   if((r.agent&&r.agent!==x.agent)||titleCode(x)!==r.code||group&&(x.batchId!==id||r.batchId!==id||x.format!==r.fmt||x.round!==r.round))throw Error('运行记录与当前会话不一致');
    const raw=r.titles.length?JSON.stringify({titles:r.titles}):'';
    // The full event trace is on disk. Keep a compact receipt in the browser.
    x.report=r;
@@ -453,7 +505,7 @@ async function pollDemand(id){
    if(finished)running.delete(id);
    paintDemandPoll(id,changed,finished);
    if(finished){
-    if(!viewingDemand(id)){const n=getBatch(id)?.results.length??run(id)?.results.length??0;notify('A01 运行结束，已产出 '+n+' 条标题')}
+    if(!viewingDemand(id)){const n=getBatch(id)?.results.length??run(id)?.results.length??0;notify((getBatch(id)||run(id)).agent+' 运行结束，已产出 '+n+' 条标题')}
     break;
    }
    await new Promise(resolve=>setTimeout(resolve,1400));

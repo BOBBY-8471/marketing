@@ -147,30 +147,119 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;background:#
 #side>nav{min-height:0;overflow-y:auto;scrollbar-width:thin;flex:1}
 .cliFooter{border-top:1px solid var(--line);padding:12px 11px;flex:none}
 .cliButton{width:100%;gap:9px;justify-content:flex-start;text-align:left;font-size:15px;font-weight:600;padding:10px 6px;border-radius:10px}
-.cliButton:hover{background:var(--bg)}
+.cliButton{display:flex;align-items:center;text-decoration:none;color:var(--ink)}
+.cliButton>span:nth-child(2){min-width:0;white-space:nowrap}
+.cliButton:hover,.cliButton.selected{background:var(--soft);color:var(--accent)}
 .cliButton>svg{margin-left:auto;color:var(--muted)}
 .cliIcon{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:var(--soft);color:var(--accent)}
 #cliIndicator{display:block;line-height:1.25;margin-top:3px}
-#cliIndicator .cliBadge{font-size:12px}
+#cliIndicator .cliBadge{font-size:12px;max-width:100%}
+#cliIndicator .cliBadge span{overflow:hidden;text-overflow:ellipsis}
+.cliBadge:before{flex-shrink:0}
 .cliBadge{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--sub);font-weight:500}
 .cliBadge:before{content:'';width:7px;height:7px;background:currentColor;border-radius:50%}
 .cliBadge.ready{color:#13765d}
 .cliBadge.ready:before{background:#20af86}
 .cliBadge.attention{color:#a55c0a}
-.cliLink{color:#5948cb}
-#cliDialog{width:min(520px,94vw)}
-#cliDialog .plain{font-size:24px;font-weight:400}
-#cliBody>.line{margin-bottom:15px}
-#cliBody .dim{margin:0}
-.cliVersion,.cliModel small,.cliIdentity,.cliNote{color:var(--sub);font-size:14px}
+.cliSummary,.cliLink{display:flex;align-items:center;gap:6px}
+.cliLink{color:#5948cb;text-decoration:none}
+.cliSummary{flex-wrap:wrap;gap:12px;font-size:14px;margin:10px 0;overflow-wrap:anywhere}
+.cliSummary>span{font-weight:600;color:var(--ink)}
+.cliPage{max-width:850px;margin:12px auto}
+#cliBody{padding:28px 32px;overflow-wrap:anywhere}
+#cliBody>.line{padding-bottom:20px;border-bottom:1px solid var(--line)}
+#cliBody h3{margin:24px 0 14px;font-size:17px}
+.cliChoices{display:grid;gap:12px}
+.cliOption{display:flex;align-items:center;gap:15px;border:1px solid var(--edge);border-radius:12px;padding:18px;cursor:pointer}
+.cliOption:hover,.cliOption.checked{border-color:var(--accent);background:#f8f7ff}
+.cliOption.checked{box-shadow:inset 0 0 0 1px var(--accent)}
+.cliOption input[type=radio]{width:17px;height:17px;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
+.cliOption .cliBadge{margin-left:auto;white-space:nowrap}
+#cliBody small,.cliNote{display:block;color:var(--sub);font-size:14px}
+.cliOption small,.cliAccount small{margin-top:6px}
+.cliSave{text-align:right;margin:20px 0 28px}
+#cliBody button:disabled{opacity:.6;cursor:default}
 .cliAccount{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:#f8f9fd}
 .cliAccount>div{flex:1 1 196px}
-.cliAccount .cliBadge{margin-left:6px}
-.cliIdentity{margin-top:6px}
-.cliModel{display:flex;align-items:baseline;gap:8px;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:10px 0}
-.cliModel small{font-size:13px}
 .cliNote{margin-top:15px;line-height:1.75}
 .cliWarning{font-size:14px;color:#9a5418;background:#fff6e8;padding:10px 14px;border-radius:9px;margin-top:12px}
-#cliDialog button:disabled{opacity:.6;cursor:wait}
-#planConsent .hint,.hint .buttons:has(.cliLink){margin-top:10px}
-@media(max-width:480px){.cliAccount .btn{width:100%}}
+#singleCli .btn{margin-top:10px}
+@media(max-width:540px){
+ #cliBody{padding:16px}
+ .cliOption{padding:14px;gap:10px;flex-wrap:wrap}
+ .cliOption .cliBadge{font-size:12px}
+ .cliSave .btn,.cliAccount .btn{width:100%}
+}
+
+/* 商品库 */
+.stockPanel{overflow:hidden;font-variant-numeric:tabular-nums}
+#stockTools{padding:18px 20px;margin:0}
+#stockTools .search{flex:1 1 280px;max-width:390px}
+#stockTools .select{flex-basis:112px}
+#stockTools .select:has(#stockOrder){flex-basis:142px}
+#stockCount,.stockFoot{display:flex;align-items:center;gap:14px;color:var(--sub);font-size:14px;white-space:nowrap}
+.stockPanel .page:disabled{opacity:.35;cursor:default}
+#productForm label[for]{display:block;margin-bottom:7px}
+#productForm .line{white-space:nowrap}
+#productForm .line .select{flex:1}
+#productForm .buttons .primary{margin-left:auto}
+#productForm [name=stockAction]{order:-1}
+#productForm .delist{color:#b33b44;border-color:#f0c8ce}
+#productForm .delist:hover{background:#fff3f4}
+.stockFoot{padding:12px 20px;justify-content:flex-end}
+.stockPath{background:var(--bg);padding:10px 12px;border-radius:8px;user-select:all}
+.stockPanel table{table-layout:auto}
+.stockPanel th,.stockPanel td{width:auto;text-align:left}
+.stockPanel strong{letter-spacing:.5px;color:var(--ink);white-space:nowrap}
+.stockPanel small{display:block;color:#737d91;font-size:13px}
+.stockPanel .stockPrice{text-align:right;white-space:nowrap}
+.stockPanel td.stockPrice{font-weight:600;color:var(--ink)}
+.stockPanel .stockSale{text-align:center;width:18%;min-width:188px}
+.stockPanel .stockTime{font-size:14px;overflow-wrap:normal}
+.saleChoices{display:inline-flex;gap:10px;vertical-align:middle}
+.saleChoices button{height:34px;min-width:78px;padding:0 10px;gap:5px;border-radius:20px;border:1px solid #dfe3ed;background:#fff;color:#566179;font-size:14px;box-shadow:0 2px 5px #24375d16;transition:transform .15s,box-shadow .15s,background .15s}
+.saleChoices button svg{display:none;stroke-width:2.7}
+.saleChoices button[aria-pressed=true]{background:#ffedbd;border-color:#f5c65e;color:#794305;font-weight:650;box-shadow:0 2px 5px #c985141f}
+.saleChoices button[aria-pressed=true] svg{display:block}
+@media(hover:hover){
+ .saleChoices button:hover{transform:translateY(-2px);box-shadow:0 4px 9px #26386226;border-color:#e7ad41}
+}
+.saleChoices button:active{transform:translateY(0);box-shadow:none}
+.pill.stockOff{background:#eef0f5;color:#596176}
+.stockPanel :is(th,td):last-child{padding:0 16px 0 0;text-align:center}
+@media(min-width:821px) and (max-width:1100px){
+ .stockPanel :is(th,td){padding-inline:5px}
+ .stockPanel .stockSale{min-width:143px}
+ .saleChoices{gap:6px}
+ .saleChoices button{min-width:62px;gap:3px;padding:0 5px}
+}
+@media(max-width:820px){
+ #stockTools{display:grid;grid-template-columns:1fr 1fr 1.35fr;padding:14px;gap:8px}
+ #stockTools .search{grid-column:1/-1;max-width:none}
+ #stockTools .spacer{display:none}
+ #stockTools .link{justify-self:start}
+ #stockCount{grid-column:2/-1;justify-content:flex-end}
+ .stockPanel tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px 8px;padding:15px 14px}
+ .stockPanel td:first-child{font-size:16px}
+ .stockPanel .stockCity{grid-area:2/1/3/3}
+ .stockPanel .stockCarrier{grid-area:3/1/4/3;max-width:none}
+ .stockPanel .stockPlan{grid-area:4/1/5/3}
+ .stockPanel .stockCity:before{content:"归属地";margin-right:2em;color:var(--sub)}
+ .stockPanel .stockCarrier:before{content:"运营商";margin-right:2em;color:var(--sub)}
+ .stockPanel .stockPlan:before{content:"套餐资费　";color:var(--sub)}
+ .stockPanel td.stockPrice{grid-area:2/3;font-size:15px}
+ .stockPanel td.stockSale{grid-area:3/3/5/4;width:auto;min-width:0;text-align:right}
+ .saleChoices{gap:6px}
+ .saleChoices button{min-width:65px;height:35px;gap:3px;padding:0 6px}
+ .stockPanel .stockTime{grid-area:5/1/6/4;font-size:13px;color:var(--sub)}
+ .stockPanel .stockTime:before{content:"导入时间　"}
+ .stockPanel td:last-child{grid-area:1/3;text-align:right;padding:0}
+}
+@media(max-width:360px){
+ .stockPanel td.stockSale{grid-area:6/1/7/4;text-align:left}
+ .saleChoices button{min-width:80px}
+ #stockTools{padding:10px;gap:5px}
+ #stockTools select{padding:0 18px 0 5px}
+ #stockTools .select svg{right:3px}
+ #stockCount{gap:6px}
+}

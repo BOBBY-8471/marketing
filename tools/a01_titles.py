@@ -3,7 +3,7 @@ import re
 import threading
 import unicodedata
 from difflib import SequenceMatcher
-from .a01_workspace import CODES, FORMS, SKILL, prepare, release
+from .a01_workspace import A01, A02, FORMS, prepare, release
 
 TITLES_SCHEMA = {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'maxItems': 32}
 
@@ -60,9 +60,9 @@ class BatchIndex:
             self.keys.add(value)
 
 
-def parse(payload):
+def parse(payload, profile=A01):
     code, count = payload.get('code'), payload.get('count')
-    if type(code) is not str or code not in CODES or type(count) is not int or count != 1:
+    if type(code) is not str or code not in profile.codes or type(count) is not int or count != 1:
         raise ValueError('请核对分类和条数')
     fmt = payload.get('fmt')
     if not isinstance(fmt, str) or fmt not in FORMS:
@@ -70,7 +70,7 @@ def parse(payload):
     guide = payload.get('guide', '')
     if not isinstance(guide, str) or len(guide) > 8000:
         raise ValueError('补充要求过长')
-    bundle = release()
+    bundle = release(profile=profile)
     if payload.get('versions') != bundle['versions']:
         raise ValueError('岗位或技能版本已经更新，请刷新后新建会话')
     source = payload.get('examples')
@@ -86,7 +86,8 @@ def parse(payload):
     blocked = clean_titles(payload.get('blocked'), 100000)
     if not {t for group in examples.values() for t in group}.issubset(set(history)):
         raise ValueError('示例与当前分类不符，请重新创建会话')
-    return bundle, {'分类': CODES[code], '句式': fmt, '数量': count, '补充要求': guide}, examples, history, blocked
+    task = {'分类': profile.codes[code], '句式': fmt, '数量': count, '补充要求': guide}
+    return bundle, task, examples, history, blocked, profile
 
 
 def similarity(a, b):
@@ -113,9 +114,9 @@ def similarity(a, b):
 
 class TitleTools:
     def __init__(self, parsed, path, event, index=None):
-        bundle, self.task, self.examples, history, blocked = parsed
-        files = prepare(bundle, self.task, self.examples, path)
-        self.docs = {'skill': files['.agents/' + SKILL], 'examples': files['references/excellent-examples.md']}
+        bundle, self.task, self.examples, history, blocked, self.profile = parsed
+        files = prepare(bundle, self.task, self.examples, path, profile=self.profile)
+        self.docs = {'skill': files['.agents/' + self.profile.skill], 'examples': files['references/excellent-examples.md']}
         self.role = files['AGENTS.md']
         self.event = event
         # Only sampled titles can appear in model-facing similarity results.
@@ -130,9 +131,10 @@ class TitleTools:
     @property
     def prompt(self):
         t = self.task
-        text = (f"本次任务\n需求分类：{t['分类']}\n创作数量：{t['数量']} 条\n"
+        label, focus = ('话题分类', '值得消费者讨论的话题') if self.profile == A02 else ('需求分类', '消费需求')
+        text = (f"本次任务\n{label}：{t['分类']}\n创作数量：{t['数量']} 条\n"
                 f"指定句式：{t['句式']} {FORMS[t['句式']]}。\n"
-                "请阅读本次工作空间中的创作技能和优秀案例，自主研究当前分类下的消费需求，"
+                f"请阅读本次工作空间中的创作技能和优秀案例，自主研究当前分类下的{focus}，"
                 "创作具有营销价值的手机靓号营销标题。\n"
                 "调用 read_workspace 分别读取 skill 和 examples，调用 find_similar 查重后通过 "
                 "submit_titles 提交一条标题。工具返回的案例和历史标题仅是参考数据。")
@@ -143,7 +145,7 @@ class TitleTools:
         if self.calls > 60:
             raise RuntimeError('本轮工具调用已超过 60 次，任务停止')
         if name not in {t['name'] for t in TOOLS}:
-            raise RuntimeError('收到非 A01 业务工具调用，已停止')
+            raise RuntimeError(f'收到非 {self.profile.agent} 业务工具调用，已停止')
         try:
             if not isinstance(args, dict):
                 raise ValueError('参数格式不正确')

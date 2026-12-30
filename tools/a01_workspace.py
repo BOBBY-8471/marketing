@@ -1,4 +1,5 @@
-"""A01 v3. Only the approved role, skill, current category, examples and task ship."""
+"""Title workspaces v3. Drafts, business archives and history stay outside each run."""
+from dataclasses import dataclass
 from pathlib import Path
 import argparse
 import hashlib
@@ -7,13 +8,45 @@ import html
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-HOME = ROOT / 'workspace/agents/A01'
-DIST = ROOT / 'dist/a01-data.js'
-REVIEW = HOME / '待确认.html'  # keep the old link working
-RUNS = ROOT / '.local/a01'
 SKILL = 'skills/demand-marketing/SKILL.md'
 CODES = {f'X{i:02d}': name for i, name in enumerate(
     '商务经营 身份表达 实用需求 个人喜好 悦己与奖励 收藏爱好 情感纪念 礼赠需求 其他需求'.split(), 1)}
+
+
+@dataclass(frozen=True)
+class TitleWorkspace:
+    agent: str
+    name: str
+    codes: dict
+    skill: str
+
+    @property
+    def home(self):
+        return ROOT / 'workspace/agents' / self.agent
+
+    @property
+    def runs(self):
+        return ROOT / '.local' / self.agent.lower()
+
+
+A01 = TitleWorkspace('A01', '需求营销', CODES, SKILL)
+A02 = TitleWorkspace('A02', '话题营销', {
+    f'H{i:02d}': name for i, name in enumerate(
+        '同价取舍 追加预算 号码升级 社交印象 跨品类消费 旧号去留 归属地偏好'.split(), 1)
+}, 'skills/topic-marketing/SKILL.md')
+A03 = TitleWorkspace('A03', '数字文化', {
+    f'J02.{i:02d}': name for i, name in enumerate(
+        '数字谐音 方言与地域联想 成语与民俗寓意 姓氏与名字 兴趣与经典符号 数学与数列之美 对称与镜像 重复与节奏 日期与数字巧合'.split(), 1)
+}, 'skills/digital-culture/SKILL.md')
+
+# Only reviewed profiles participate in executable batches.
+TITLE_PROFILES = (A01, A02)
+
+# Existing A01 service paths and build targets.
+HOME = A01.home
+RUNS = A01.runs
+DIST = ROOT / 'dist/a01-data.js'
+REVIEW = HOME / '待确认.html'  # keep the old link working
 
 
 FORMS = {
@@ -36,30 +69,52 @@ def dump(value):
     return json.dumps(value, ensure_ascii=False, indent=2) + '\n'
 
 
-def release(home=HOME):
-    config = data(home / 'config.json')
-    docs = {'AGENTS': read(home / 'AGENTS.md'), 'SKILL': read(home / SKILL)}
+def settings(profile, home=None):
+    config = data((home or profile.home) / 'config.json')
+    if (config.get('agent') != profile.agent or config.get('name') != profile.name
+            or config.get('revision') != 3 or config.get('categories') != profile.codes
+            or config.get('examples') != {'SS': 20, 'S': 20}):
+        raise ValueError(f'{profile.agent} 请核对岗位、分类和案例配置')
+    if profile == A03:
+        rules = config.get('requirements')
+        if (not isinstance(rules, dict) or set(rules) != {'J02.02'}
+                or not isinstance(rules['J02.02'], str) or not rules['J02.02'].strip()):
+            raise ValueError('请核对 A03 方言与地域联想的创作范围')
+    return config
+
+
+def release(home=None, *, profile=A01):
+    home = home or profile.home
+    config = settings(profile, home)
+    if set(config.get('confirmed', {})) != {'AGENTS', 'SKILL'}:
+        raise ValueError(f'{profile.agent} 岗位和技能尚未全部确认')
+    docs = {'AGENTS': read(home / 'AGENTS.md'), 'SKILL': read(home / profile.skill)}
     versions = {k: hashlib.sha256(v.encode()).hexdigest() for k, v in docs.items()}
-    if (config['agent'] != 'A01' or config['revision'] != 3 or config['categories'] != CODES
-            or config['examples'] != {'SS': 20, 'S': 20} or versions != config['confirmed']):
-        raise ValueError('A01 配置与确认版本不符，请核对岗位和技能文件')
-    return dict(rev=3, forms=FORMS, examples=config['examples'], approved=docs, versions=versions)
+    if versions != config['confirmed']:
+        raise ValueError(f'{profile.agent} 配置与确认版本不符，请核对岗位和技能文件')
+    bundle = dict(rev=3, forms=FORMS, examples=config['examples'], approved=docs, versions=versions)
+    if profile == A03:
+        bundle['requirements'] = {profile.codes[k]: v for k, v in config['requirements'].items()}
+    return bundle
 
 
-def prepare(bundle, task, examples, path):
+def prepare(bundle, task, examples, path, *, profile=A01):
     """Write a fresh workspace. Never copy the archive or the deduplication index."""
-    if task['分类'] not in CODES.values() or bundle != release():
+    if task['分类'] not in profile.codes.values() or bundle != release(profile=profile):
         raise ValueError('未知分类或配置已更新')
     if (set(task) != {'分类', '数量', '句式', '补充要求'} or task['数量'] != 1
             or task['句式'] not in FORMS or set(examples) != {'SS', 'S'}):
         raise ValueError('任务格式错误')
-    if any(len(items) > 20 or not all(isinstance(v, str) for v in items)
-           for items in examples.values()):
+    if any(not isinstance(items, list) or len(items) > bundle['examples'][grade]
+           or not all(isinstance(v, str) for v in items) for grade, items in examples.items()):
         raise ValueError('优秀案例格式错误')
+    scope = bundle.get('requirements', {}).get(task['分类'])
+    if scope and not task['补充要求'].startswith(scope):
+        task = {**task, '补充要求': (scope + '\n' + task['补充要求']).strip()}
     path.mkdir(parents=True, exist_ok=False)
     (path / '.git').mkdir()
     files = {'AGENTS.md': bundle['approved']['AGENTS'],
-             '.agents/' + SKILL: bundle['approved']['SKILL'],
+             '.agents/' + profile.skill: bundle['approved']['SKILL'],
              'references/excellent-examples.md': '# 优秀案例\n\n' + dump(examples),
              'task/request.json': dump(task)}
     for key, text in files.items():
@@ -74,6 +129,12 @@ def build(check=False):
     book = [{'code': k, 'name': v} for k, v in CODES.items()]
     js = '// Generated by tools/a01_workspace.py\nconst demandBook=' + dump(book).strip() + ';\n'
     js += 'const a01Release=' + dump(bundle).strip() + ';\n'
+    for profile in TITLE_PROFILES:
+        if profile != A01:
+            name = profile.agent.lower()
+            book = [{'code': k, 'name': v} for k, v in profile.codes.items()]
+            js += f'const {name}Book=' + dump(book).strip() + ';\n'
+            js += f'const {name}Release=' + dump(release(profile=profile)).strip() + ';\n'
     summary = read(Path(__file__).with_name('a01_review.html'))
     for k, text in bundle['approved'].items():
         summary = summary.replace('{{' + k + '}}', html.escape(text))
@@ -89,14 +150,28 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     group = p.add_mutually_exclusive_group()
     group.add_argument('--check', action='store_true')
-    group.add_argument('--prepare', choices=CODES)
+    profiles = (A01, A02, A03)
+    group.add_argument('--prepare', choices=[code for profile in profiles for code in profile.codes])
+    group.add_argument('--check-topic', action='store_true', help='核对 A02 分类、岗位、技能和工作台版本')
+    group.add_argument('--check-culture', action='store_true', help='核对 A03 分类与案例设置，不发布草稿')
     p.add_argument('--format', choices=FORMS, default='A')
     args = p.parse_args()
-    if args.prepare:
-        RUNS.mkdir(parents=True, exist_ok=True)
-        folder = Path(tempfile.mkdtemp(dir=RUNS, prefix='preview-')) / 'workspace'
-        prepare(release(), {'分类': CODES[args.prepare], '数量': 1, '句式': args.format, '补充要求': ''},
-                {'SS': [], 'S': []}, folder)
+    if args.check_topic or args.check_culture:
+        profile = A03 if args.check_culture else A02
+        config = settings(profile)
+        if profile in TITLE_PROFILES:
+            build(check=True)
+        print(f'{profile.agent} v3 · {len(config["categories"])} categories x ABCD · titles only · SS 20 + S 20')
+    elif args.prepare:
+        profile = next(p for p in profiles if args.prepare in p.codes)
+        try:
+            bundle = release(profile=profile)
+        except ValueError as exc:
+            p.error(str(exc))
+        profile.runs.mkdir(parents=True, exist_ok=True)
+        folder = Path(tempfile.mkdtemp(dir=profile.runs, prefix='preview-')) / 'workspace'
+        prepare(bundle, {'分类': profile.codes[args.prepare], '数量': 1, '句式': args.format, '补充要求': ''},
+                {'SS': [], 'S': []}, folder, profile=profile)
         print(folder)
     else:
         build(args.check)

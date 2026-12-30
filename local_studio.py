@@ -11,48 +11,36 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.client import HTTPConnection
 from pathlib import Path
 from urllib.parse import urlsplit
-from tools.a01_service import Service
-from tools.a01_codex import HIDDEN, clean_error, executable
+from tools.a01_service import Service, TITLE_ROUTES
+from tools.a01_workspace import TITLE_PROFILES
+from tools.a01_codex import clean_error
 from tools.cli_auth import CliAuth
 
 ROOT = Path(__file__).resolve().parent / 'dist'
 HOST = '127.0.0.1:8450'
 ORIGIN = 'http://' + HOST
 TOKEN = secrets.token_hex(32)
-VERSION = 'meihao-cli-auth-v1'
+VERSION = 'meihao-cli-default-v1'
 LOCK = threading.Lock()
 A01 = Service(LOCK)
 AUTH = CliAuth(A01)
 CLI_ROUTES = {'/cli/status', '/cli/login', '/cli/cancel'}
-A01_ROUTES = {'/a01/check', '/a01/start', '/a01/status', '/a01/cancel'}
+POST_ROUTES = set(TITLE_ROUTES) | CLI_ROUTES | {'/generate'}
 FILES = {('/'+p.name):p for p in ROOT.iterdir() if p.suffix in {'.html','.js','.css'}}
+NUMBERS = ROOT.parent / '.local' / 'inventory' / 'numbers.js'
+if NUMBERS.is_file():
+    FILES['/inventory-numbers.js'] = NUMBERS
 REVIEW = ROOT.parent / 'workspace' / 'agents' / 'A01' / '待确认.html'
 if REVIEW.is_file():
     FILES['/a01-review.html'] = REVIEW
 CONTENT_TYPES = {'.html':'text/html', '.css':'text/css', '.js':'text/javascript'}
 
 
-def generate(prompt):
-    try:
-        exe = executable()
-    except RuntimeError as exc:
-        raise ValueError('未找到 Codex CLI，请在本机安装后到左下角「本机 CLI 认证」登录。') from exc
+def generate(body):
+    _, command, mode, engine = A01.connection(body)
     with tempfile.TemporaryDirectory(prefix='meihao-') as folder:
-        output = Path(folder) / 'result.txt'
-        command = [exe, 'exec', '--ephemeral', '--skip-git-repo-check',
-                   '--sandbox', 'read-only', '--ignore-user-config',
-                   '-c', 'features.shell_tool=false', '-c', 'web_search="disabled"',
-                   '--output-last-message', str(output), '-']
-        request = '这是纯文本撰稿任务。禁止使用工具、命令、外部服务或文件。仅返回约定的 JSON。\n'+prompt
-        # All user-provided text goes through stdin, never command arguments.
-        result = subprocess.run(command,cwd=folder,input=request.encode('utf-8'),
-                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-                                timeout=240,check=False,shell=False,creationflags=HIDDEN)
-        if result.returncode or not output.exists():
-            raise ValueError('Codex 未返回结果。请检查本机登录、额度及 CLI 是否支持 --ignore-user-config。可改用手动回填。')
-        if output.stat().st_size>500000:
-            raise ValueError('输出过长，请缩小单次任务。')
-        return output.read_text(encoding='utf-8').strip()
+        return A01.adapter.execute(None, Path(folder), engine, command, mode, threading.Event(),
+                                   lambda *args, **kwargs: None, prompt=body['prompt'])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -81,18 +69,21 @@ class Handler(BaseHTTPRequestHandler):
         content=path.read_bytes()
         if path.name=='index.html':
             tag=f'<meta name="meihao-run" content="{TOKEN}"><meta name="meihao-cli-auth" content="1">'
+            tag+='<meta name="meihao-cli-text" content="1">'
+            agents=' '.join(profile.agent for profile in TITLE_PROFILES)
+            tag+=f'<meta name="meihao-title-agents" content="{agents}">'
             content=content.replace(b'</head>',tag.encode()+b'</head>')
         self.reply(200,content,CONTENT_TYPES[path.suffix])
 
     def do_POST(self):
-        if (self.path not in A01_ROUTES | CLI_ROUTES | {'/generate'} or self.headers.get('Host')!=HOST
+        if (self.path not in POST_ROUTES or self.headers.get('Host')!=HOST
                 or self.headers.get('Origin')!=ORIGIN
                 or self.headers.get('Content-Type')!='application/json'
                 or not secrets.compare_digest(self.headers.get('X-Meihao-Run','').encode(),TOKEN.encode())):
             return self.reply(403,{'error':'请从本机工作台刷新后再试'})
         try:
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<n<=(16000000 if self.path=='/a01/start' else 180000):
+            if not 0<n<=(16000000 if self.path.endswith('/start') else 180000):
                 return self.reply(413,{'error':'请减少上下文长度'})
             body=json.loads(self.rfile.read(n))
             if not isinstance(body,dict):
@@ -111,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 return self.reply(500,{'error':'无法读取 Codex CLI 登录状态，请检查本机安装及配置'})
             return self.reply(200,response)
-        if self.path in A01_ROUTES:
+        if self.path in TITLE_ROUTES:
             try:
                 response=A01.dispatch(self.path,body)
             except (ValueError,RuntimeError,TimeoutError) as exc:
@@ -122,13 +113,13 @@ class Handler(BaseHTTPRequestHandler):
         if not LOCK.acquire(blocking=False):
             return self.reply(409,{'error':'已有任务执行中，请稍后重试'})
         try:
-            result=generate(body['prompt'])
-        except subprocess.TimeoutExpired:
+            result=generate(body)
+        except (TimeoutError,subprocess.TimeoutExpired):
             return self.reply(504,{'error':'本机会话超过 4 分钟，未自动重试'})
-        except (OSError,UnicodeError):
+        except (OSError,UnicodeError,KeyError,TypeError,subprocess.SubprocessError):
             return self.reply(500,{'error':'本机无法启动 CLI 或读取结果'})
-        except ValueError as exc:
-            return self.reply(422,{'error':str(exc)})
+        except (RuntimeError,ValueError) as exc:
+            return self.reply(422,{'error':clean_error(exc)})
         finally:
             LOCK.release()
         self.reply(200,{'output':result})
