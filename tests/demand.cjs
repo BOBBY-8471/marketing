@@ -1,0 +1,104 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const storage=new Map();let panel;
+const ctx=vm.createContext({localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},location:{protocol:'file:'},
+ modal:{scrollTop:0},esc:String,dialog:(name,s)=>{panel=s},button:(a,t)=>t,icon:()=>'',view:'agents',q:{},sublist:()=>[],select:(a,b,c,d)=>String(d),formatOptions:()=>[]});
+const code=s=>vm.runInContext(s,ctx);
+for(const f of ['catalog','store','production','a01-data','agents','demand'])code(fs.readFileSync(__dirname+'/../dist/'+f+'.js','utf8'));
+code('const prod=studio(),store=WorkspaceStore,nameOf=()=>"测试"');
+const {prod,store,makeSession,agent,validateOutput,demandBook,agentAction,demandCases,demandBatchPayload,demandSnapshot,demandCreate,getBatch}=code('({prod,store,makeSession,agent,validateOutput,demandBook,agentAction,demandCases,demandBatchPayload,demandSnapshot,demandCreate,getBatch})');
+const session=(x,fmt='A')=>{
+ const s=makeSession(agent('A01'),x.name,1,fmt,'');
+ return {...s,...demandSnapshot(s)};
+};
+const batch=(sub,fmt='ABCD',rounds=1)=>{
+ let first;
+ prod.transact((db,t)=>{first=demandCreate(db,t,{sub,fmt,rounds})});
+ return getBatch(first.batchId);
+};
+assert.equal(demandBook.length,9);
+const [x,y]=demandBook;
+for(const item of demandBook){
+ const s=session(item);
+ assert.equal(s.context.需求编号,item.code);
+ assert.equal(s.status,'待运行');
+ assert.equal(s.context.优质样本.length,0);
+ for(const w of ['反例','退回','内容导读','营销切入点','企业知识','研究方向','历史原稿','固定句式要求','十万个包装盒','K01'])assert(!s.prompt.includes(w),w);
+ for(const other of demandBook)if(item!==other)assert(!s.task.includes(other.name));
+ agentAction('demandOpen',item.code);assert.ok(panel.includes(item.name));
+ agentAction('demandRun',item.code);assert.ok(panel.includes(item.name));assert(!panel.includes('useBad'));
+}
+assert.throws(()=>session({name:''}));
+assert(!makeSession(agent('A02'),'号码升级',1,'A','').context.需求编号);
+prod.transact(d=>{
+ d.sessions.push({agent:'A01',sub:x.name,results:[{status:'已退回',title:'退回稿标题',reason:'退回原因不回流'},{status:'待审核',title:'本类已送审'}]});
+ d.configs={A01:{mission:'原版配置内容',skill:'旧技能',rev:1}};
+});
+for(const [id,rating] of [['X01-B1','SS'],['X02-D3','S'],['X01-B2','差'],['X01-A2','退回'],['X01-D2','B'],['X01-D1','A']])
+ store.update('rate',[id],{rating,reason:'操作备注'});
+const g=batch(x.name),s=session(x,'B'),first=store.rows().find(r=>r.id==='X01-B1');
+assert.equal(s.context.优质样本.length,1);
+assert.equal(s.context.优质样本[0].title,first.title);
+assert(!s.prompt.includes(first.intro)&&!s.prompt.includes(first.angle));
+assert(!s.prompt.includes('原版配置内容')&&!s.prompt.includes('操作备注'));
+assert(!s.prompt.includes('退回')&&!s.prompt.includes('X01-B1'));
+assert(!s.context.历史打样&&!s.context.退回样本&&!s.context.反例&&!s.context.历史标题);
+const payload=demandBatchPayload(g);
+assert.equal(payload.jobs.length,4);
+assert.equal(payload.jobs.map(j=>j.fmt).join(''),'ABCD');
+assert.equal(payload.jobs[1].examples.SS.length,1);
+assert.equal(payload.jobs[0].examples.SS.length,0);
+assert.deepEqual(Array.from(payload.groups.X01B),[first.title]);
+assert(payload.blocked.includes(store.rows().find(r=>r.id==='X01-B2').title));
+assert.equal(batch('*').count,36);
+assert.equal(batch(x.name,'D').count,1);
+const omni=batch('*','ABCD',2);
+assert.equal(omni.count,72);
+assert.equal(new Set(omni.items.map(r=>r.id)).size,72);
+assert(omni.items.every(i=>i.count===1));
+assert(!JSON.stringify(omni.items).includes('岗位职责'));
+assert.equal(omni.items.filter(i=>i.context.优质样本.length).length,4);
+assert.equal(omni.items.filter(i=>i.context.优质样本.some(t=>t.title===first.title)).length,2);
+assert.equal(demandBatchPayload(omni).jobs.filter(j=>j.examples.S.length).length,2);
+assert.throws(()=>batch(x.name,'K'));
+assert.throws(()=>batch(x.name,'A',6));
+assert(!session(y).prompt.includes(first.title));
+assert.notEqual(session(x).id,s.id);
+store.update('rate',[first.id],{rating:'B',reason:''});
+assert.equal(session(x,'B').context.优质样本.length,0);
+assert.throws(()=>demandBatchPayload(g),/已变更/);
+assert.equal(s.context.优质样本.length,1);
+const rows=Array.from({length:260},(_,i)=>({id:'T'+i,title:'样本'+i,cat:'需求营销',sub:x.name,fmt:'A',rating:i>159?'SS':'S'}));
+rows.unshift({...rows[0],sub:y.name,title:'外类',rating:'SS'},{...rows[258],title:'样本 258！',id:'double'});
+const pool=demandCases('X01',rows,'A',()=>0);
+assert.equal(pool.length,40);
+assert.equal(pool.filter(r=>r.rating==='SS').length,20);
+assert.notEqual(pool[0].title,demandCases('X01',rows,'A',()=>.8)[0].title);
+assert(!pool.some(r=>r.title==='外类'));
+assert.equal(demandCases('X02',rows,'A').length,1);
+assert.equal(demandCases('X01',rows.filter(x=>x.rating==='S'),'A').length,20);
+assert.equal(demandCases('X01',rows.filter(x=>x.rating==='SS').slice(-5),'A').length,5);
+assert.equal(demandCases('X01',[rows[1],rows[rows.length-2]],'A').length,1);
+assert.throws(()=>demandCases('X99',rows,'A'));
+const check=(...titles)=>validateOutput(session(x),JSON.stringify({titles}));
+assert.throws(()=>check(first.title),/重复/);
+assert.throws(()=>check('本类已送审！'),/重复/);
+assert.throws(()=>check('手机号甲','手机号 甲！'),/1 条/);
+assert.throws(()=>validateOutput(s,'[{"title":"题目","intro":"导读"}]'));
+assert.throws(()=>validateOutput(s,'{"titles":["标题"],"extra":1}'));
+store.update('add',[],{title:'门店给手机靓号留了200元',cat:'需求营销',sub:x.name,fmt:'A'});
+assert.match(check('门店给手机靓号留了500元')[0].warning,/复核/);
+const examples=['手机甲！','手机乙，留给谁','手机丙？','手机丁，给谁？'];
+for(const [i,t] of examples.entries()){
+ const leaf=session(x,'ABCD'[i]);
+ assert.equal(validateOutput(leaf,JSON.stringify({titles:[t]}))[0].fmt,leaf.format);
+ assert.throws(()=>validateOutput(leaf,JSON.stringify({titles:[examples[(i+1)%4]]})),/需要/);
+}
+assert.throws(()=>check('手机？甲'),/需要/);
+const legacy={...session(x),format:undefined,count:4};
+assert.equal(validateOutput(legacy,JSON.stringify({titles:examples})).length,4);
+const related=code('relatedTitle');
+const old={cat:s.cat,sub:s.sub,title:'烘焙店更换订货手机号留住几年前的老顾客'};
+const newer='几年前的老顾客，换了手机号怎么找回烘焙店';
+assert(related(s,newer,[old]).includes(old.title));
+assert(!related(s,newer,[{...old,sub:'身份表达'},{...old,rating:'差'}]));
+console.log('PASS A01 v3 · 36 / 4 / 1 + multi-round, scoped random 20+20, only titles, duplicate checks');

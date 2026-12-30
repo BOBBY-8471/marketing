@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>美号网 · V4.5 工作台第四版</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./studio.css">
+<link rel="stylesheet" href="./third.css">
+<link rel="stylesheet" href="./fourth.css">
+<link rel="stylesheet" href="./revision.css">
+</head>
+<body>
+<div id="shell">
+<aside id="side"></aside>
+<div id="shade" data-action="menu"></div>
+<section id="workspace">
+<header id="top"></header>
+<main>
+<div id="stage"></div><div id="library" hidden>
+<div id="heading"></div>
+<div id="metrics"></div>
+<section class="panel">
+<div id="toolbar"></div>
+<div id="batch"></div>
+<div id="list"></div>
+<footer id="pager"></footer>
+</section>
+</div></main>
+</section>
+</div>
+<dialog id="modal"></dialog>
+<dialog id="cliDialog" aria-labelledby="cliTitle">
+<div class="dialoghead"><h2 id="cliTitle">本机 CLI 认证</h2><button type="button" class="plain" data-action="cliClose" aria-label="关闭认证">×</button></div>
+<div id="cliBody" class="body" aria-live="polite"></div>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="./catalog.js"></script>
+<script src="./store.js"></script>
+<script src="./icons.js"></script>
+<script src="./production.js"></script>
+<script src="./covers.js"></script>
+<script src="./app.js"></script>
+<script src="./studio.js"></script>
+<script src="./a01-data.js"></script>
+<script src="./agents.js"></script>
+<script src="./demand.js"></script>
+<script src="./third.js"></script>
+<script src="./styles.js"></script>
+<script src="./fourth.js"></script>
+<script src="./revision.js"></script>
+<script>startStudio();startPlanner();resumeDemand()</script>
+</body>
+</html>

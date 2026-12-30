@@ -1,0 +1,47 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const mem=new Map();
+function open(){
+ const ctx=vm.createContext({URLSearchParams,document:{addEventListener(){}},modal:{addEventListener(){}},
+  navNames:{},symbols:{},location:{protocol:'file:'},localStorage:{getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)}});
+ const code=s=>vm.runInContext(s,ctx);
+ const file=f=>code(fs.readFileSync(__dirname+'/../dist/'+f+'.js','utf8'));
+ ['catalog','store','production'].forEach(file);
+ code('const prod=studio(),store=WorkspaceStore,nameOf=()=>"甲",view="archive",admin=true,activePreset=null;');
+ ['a01-data','agents','demand','fourth','revision'].forEach(file);
+ return code('({store,prod,materialRows,materialBody,gradeOf,readMaterial,makeSession,agent,dailyData,platforms,creationUrl})');
+}
+const a=open(),b=open(),id=a.store.rows()[0].id;
+assert.equal(a.materialBody({intro:'参考',opening:'示范'}),'');
+assert.equal(a.materialBody({story:'原稿'}),'原稿');
+assert.equal(a.materialRows().length,0);
+a.store.update('rate',[id],{rating:'优质'});
+b.store.sync();
+assert.equal(b.gradeOf(b.materialRows()[0]),'S');
+b.store.update('body',[id],{body:'测试字段'});
+a.store.update('rate',[id],{rating:'SS'});
+b.store.sync();
+assert.equal(b.materialBody(b.readMaterial(id)),'测试字段');
+assert.equal(b.gradeOf(b.readMaterial(id)),'SS');
+assert.equal(b.makeSession(b.agent('A01'),'商务经营',1,'A','').context.优质样本.length,1);
+a.store.update('rate',[id],{rating:'A'});
+assert.equal(a.materialRows().length,0);
+a.store.update('rate',[id],{rating:'差',reason:'原场景重复'});
+b.store.sync();
+assert.equal(b.gradeOf(b.readMaterial(id)),'差');
+assert.equal(b.materialRows().length,0);
+assert.equal(b.store.filter(b.store.rows(),{text:'',rating:'差'}).length,1);
+assert.equal(b.store.filter(b.store.rows(),{text:'',rating:'退回'}).length,0);
+assert.equal(a.store.rows().length,654);
+assert.equal(a.platforms['图文'].join(','),'小红书图文,闲鱼图文,抖音图文');
+assert.equal(a.platforms['视频脚本'].join(','),'小红书视频,抖音视频,视频号视频');
+assert.equal(new URLSearchParams(a.creationUrl(id,'视频脚本').split('?')[1]).get('media'),'视频脚本');
+a.prod.transition('DEMO-2','领取','甲');
+b.prod.sync();
+const today=b.store.today();
+assert.equal(b.dailyData(today,'视频脚本').posts[0].status,'待发布');
+assert.equal(b.dailyData(today).posts.length,0);
+a.prod.transition('DEMO-2','登记发布','甲',false,{channel:'视频号'});
+b.prod.sync();
+assert.equal(b.dailyData(today,'视频脚本').posts[0].status,'已发布');
+assert.equal(b.dailyData(today).posts.length,0);
+console.log('PASS — grade compatibility, quality archive, original body, tab updates, platform selection and separate video reporting');
